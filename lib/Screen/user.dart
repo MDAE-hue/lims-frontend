@@ -10,7 +10,7 @@ class UserScreen extends StatefulWidget {
 
 class _UserScreenState extends State<UserScreen> {
   List<User> _users = [];
-  bool _initialized = false; // biar load cuma sekali
+  bool _initialized = false;
   bool _loading = false;
 
   @override
@@ -34,15 +34,50 @@ class _UserScreenState extends State<UserScreen> {
     }
   }
 
-  void _openAddUserModal() {
+  void _openUserModal({User? user}) {
     showDialog(
       context: context,
       barrierDismissible: true,
       builder: (_) => Dialog(
         backgroundColor: Colors.transparent,
-        child: AddUserModal(onSuccess: _loadUsers),
+        child: AddOrEditUserModal(user: user, onSuccess: _loadUsers),
       ),
     );
+  }
+
+  Future<void> _deleteUser(int id) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text("Konfirmasi Hapus"),
+        content: const Text("Yakin ingin menghapus user ini?"),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text("Batal"),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Hapus"),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      try {
+        await API.users.delete(id);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("User berhasil dihapus")),
+        );
+        _loadUsers();
+      } catch (e) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Gagal menghapus user: $e")),
+        );
+      }
+    }
   }
 
   @override
@@ -64,21 +99,37 @@ class _UserScreenState extends State<UserScreen> {
                   final u = _users[index];
                   return Card(
                     color: Colors.grey[200],
-                    margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    margin:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     child: ListTile(
-                      title: Text(u.name, style: const TextStyle(color: Colors.black)),
+                      title: Text(u.name,
+                          style: const TextStyle(color: Colors.black)),
                       subtitle: Text(
                         "${u.email ?? '-'}\nDept: ${u.departmentName ?? '-'}\nRole: ${u.roles?.join(', ') ?? '-'}",
                         style: const TextStyle(color: Colors.black87),
                       ),
                       isThreeLine: true,
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon:
+                                const Icon(Icons.edit, color: Colors.blueAccent),
+                            onPressed: () => _openUserModal(user: u),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete, color: Colors.red),
+                            onPressed: () => _deleteUser(u.id),
+                          ),
+                        ],
+                      ),
                     ),
                   );
                 },
               ),
             ),
       floatingActionButton: FloatingActionButton(
-        onPressed: _openAddUserModal,
+        onPressed: () => _openUserModal(),
         backgroundColor: Colors.amber,
         child: const Icon(Icons.add, color: Colors.black),
       ),
@@ -86,16 +137,18 @@ class _UserScreenState extends State<UserScreen> {
   }
 }
 
-// ========================= MODAL TAMBAH USER =========================
-class AddUserModal extends StatefulWidget {
+// ========================= MODAL TAMBAH / EDIT USER =========================
+class AddOrEditUserModal extends StatefulWidget {
+  final User? user;
   final VoidCallback onSuccess;
-  const AddUserModal({Key? key, required this.onSuccess}) : super(key: key);
+  const AddOrEditUserModal({Key? key, this.user, required this.onSuccess})
+      : super(key: key);
 
   @override
-  State<AddUserModal> createState() => _AddUserModalState();
+  State<AddOrEditUserModal> createState() => _AddOrEditUserModalState();
 }
 
-class _AddUserModalState extends State<AddUserModal> {
+class _AddOrEditUserModalState extends State<AddOrEditUserModal> {
   final _formKey = GlobalKey<FormState>();
   final _emailCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
@@ -107,10 +160,25 @@ class _AddUserModalState extends State<AddUserModal> {
   List<int> _selectedRoleIds = [];
   bool _loading = false;
 
+  bool get isEdit => widget.user != null;
+
   @override
   void initState() {
     super.initState();
     _loadDropdownData();
+
+    if (isEdit) {
+      _emailCtrl.text = widget.user!.email ?? '';
+      _nameCtrl.text = widget.user!.name;
+      _selectedDepartment = widget.user!.departmentId;
+
+      // Pastikan roles selalu integer
+      _selectedRoleIds = widget.user!.rolesIds
+              ?.map((e) => int.tryParse(e.toString()) ?? 0)
+              .where((id) => id > 0)
+              .toList() ??
+          [];
+    }
   }
 
   Future<void> _loadDropdownData() async {
@@ -127,36 +195,54 @@ class _AddUserModalState extends State<AddUserModal> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-    setState(() => _loading = true);
+  if (!_formKey.currentState!.validate()) return;
+  setState(() => _loading = true);
 
-    try {
-      await API.users.create({
-        "email": _emailCtrl.text.trim(),
-        "name": _nameCtrl.text.trim(),
-        "password": _passwordCtrl.text,
-        "department_id": _selectedDepartment,
-        "roles": _selectedRoleIds, // kirim ID role ke backend
-      });
+  try {
+    // Pastikan payload aman
+    final payload = {
+      "email": _emailCtrl.text.trim(),
+      "name": _nameCtrl.text.trim(),
+      "department_id": _selectedDepartment ?? null,
+      "roles": _selectedRoleIds.isNotEmpty ? _selectedRoleIds : [],
+    };
 
-      if (mounted) {
-        Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("User berhasil ditambahkan")),
-        );
-      }
-
-      widget.onSuccess();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Gagal menambah user: $e")),
-        );
-      }
-    } finally {
-      setState(() => _loading = false);
+    if (!isEdit) {
+      payload["password"] = _passwordCtrl.text.trim();
     }
+
+    if (isEdit) {
+      await API.users.update(widget.user!.id, payload);
+    } else {
+      await API.users.create(payload);
+    }
+
+    if (mounted) {
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(isEdit
+              ? "✅ User berhasil diperbarui"
+              : "✅ User berhasil ditambahkan"),
+          backgroundColor: Colors.green,
+        ),
+      );
+      widget.onSuccess();
+    }
+  } catch (e) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("❌ Gagal menyimpan user: $e"),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  } finally {
+    setState(() => _loading = false);
   }
+}
+
 
   @override
   Widget build(BuildContext context) {
@@ -175,9 +261,10 @@ class _AddUserModalState extends State<AddUserModal> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  "Tambah User",
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                Text(
+                  isEdit ? "Edit User" : "Tambah User",
+                  style: const TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 16),
 
@@ -186,7 +273,8 @@ class _AddUserModalState extends State<AddUserModal> {
                   controller: _emailCtrl,
                   decoration: InputDecoration(
                     labelText: "Email",
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    border:
+                        OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   ),
                   validator: (v) => v!.isEmpty ? "Email wajib diisi" : null,
                 ),
@@ -197,34 +285,40 @@ class _AddUserModalState extends State<AddUserModal> {
                   controller: _nameCtrl,
                   decoration: InputDecoration(
                     labelText: "Nama",
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    border:
+                        OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   ),
                   validator: (v) => v!.isEmpty ? "Nama wajib diisi" : null,
                 ),
                 const SizedBox(height: 12),
 
-                // Password
-                TextFormField(
-                  controller: _passwordCtrl,
-                  obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: "Password",
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                // Password (hanya saat tambah)
+                if (!isEdit)
+                  TextFormField(
+                    controller: _passwordCtrl,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: "Password",
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                    ),
+                    validator: (v) => v!.isEmpty ? "Password wajib diisi" : null,
                   ),
-                  validator: (v) => v!.isEmpty ? "Password wajib diisi" : null,
-                ),
-                const SizedBox(height: 12),
+                if (!isEdit) const SizedBox(height: 12),
 
                 // Dropdown Departemen
                 DropdownButtonFormField<int>(
                   value: _selectedDepartment,
                   decoration: InputDecoration(
                     labelText: "Departemen",
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    border:
+                        OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   ),
                   items: _departments.map((d) {
                     return DropdownMenuItem<int>(
-                      value: d['id'],
+                      value: d['id'] is String
+                          ? int.tryParse(d['id']) ?? 0
+                          : d['id'],
                       child: Text(d['name']),
                     );
                   }).toList(),
@@ -233,15 +327,19 @@ class _AddUserModalState extends State<AddUserModal> {
                 ),
                 const SizedBox(height: 16),
 
-                // Daftar Role
-                const Text("Roles", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                // Roles (checkbox list)
+                const Text("Roles",
+                    style:
+                        TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
                 const SizedBox(height: 8),
                 Container(
                   constraints: const BoxConstraints(maxHeight: 200),
                   child: ListView(
                     shrinkWrap: true,
                     children: _roles.map((r) {
-                      final id = r['id'];
+                      final id = r['id'] is String
+                          ? int.tryParse(r['id']) ?? 0
+                          : r['id'];
                       final name = r['name'];
                       return CheckboxListTile(
                         value: _selectedRoleIds.contains(id),
@@ -261,33 +359,33 @@ class _AddUserModalState extends State<AddUserModal> {
                     }).toList(),
                   ),
                 ),
-
                 const SizedBox(height: 20),
+
+                // Tombol aksi
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    // Tombol Batal
                     TextButton(
                       onPressed: () => Navigator.pop(context),
                       child: const Text("Batal"),
                     ),
                     const SizedBox(width: 8),
-
-                    // Tombol Simpan
                     ElevatedButton(
                       onPressed: _loading ? null : _submit,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.amber,
                         foregroundColor: Colors.black,
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 24, vertical: 12),
                       ),
                       child: _loading
                           ? const SizedBox(
                               width: 18,
                               height: 18,
-                              child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2),
+                              child: CircularProgressIndicator(
+                                  color: Colors.black, strokeWidth: 2),
                             )
-                          : const Text("Simpan"),
+                          : Text(isEdit ? "Perbarui" : "Simpan"),
                     ),
                   ],
                 ),

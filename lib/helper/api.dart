@@ -10,6 +10,7 @@ class User {
   String? email;
   int? departmentId;
   String? departmentName;
+  List<int>? _roleIds; // simpan ID role jika tersedia dari API
 
   User({
     required this.id,
@@ -18,17 +19,25 @@ class User {
     this.email,
     this.departmentId,
     this.departmentName,
-  });
+    List<int>? roleIds,
+  }) : _roleIds = roleIds;
 
-   factory User.fromJson(Map<String, dynamic> json) {
+  factory User.fromJson(Map<String, dynamic> json) {
     List<String>? parsedRoles;
+    List<int>? parsedRoleIds;
+
     if (json['roles'] != null) {
       parsedRoles = (json['roles'] as List)
           .map((r) => r is String ? r : (r['name']?.toString() ?? ''))
           .toList();
+
+      parsedRoleIds = (json['roles'] as List)
+          .map((r) => r is Map && r['id'] != null ? r['id'] as int : null)
+          .whereType<int>()
+          .toList();
     }
 
-     // Ambil nama departemen jika ada relasi "department"
+    // Ambil nama departemen jika ada relasi "department"
     String? deptName;
     if (json['department'] != null) {
       if (json['department'] is Map && json['department']['name'] != null) {
@@ -42,10 +51,15 @@ class User {
       roles: parsedRoles,
       email: json['email'],
       departmentId: json['department_id'],
-      departmentName: deptName, // 👈 Simpan nama departemen
+      departmentName: deptName,
+      roleIds: parsedRoleIds,
     );
   }
+
+  // ✅ Getter baru agar tidak error saat diakses
+  List<int> get rolesIds => _roleIds ?? [];
 }
+
 
 class Report {
   int id;
@@ -165,9 +179,17 @@ class AuthApi {
   Future<Map<String, dynamic>> me() async {
     return await _apiFetchMap("/me");
   }
+
+  Future<void> logout() async {
+    await _apiFetchMap("/logout", method: "POST");
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove("token");
+  }
 }
 
+
 // -------------------- Users API --------------------
+// -------------------- USERS API --------------------
 class UserApi {
   Future<List<User>> list() async {
     final data = await _apiFetchMap("/users");
@@ -180,14 +202,37 @@ class UserApi {
     return User.fromJson(map as Map<String, dynamic>);
   }
 
-   Future<void> delete(int id) async {
+  Future<void> delete(int id) async {
     await _apiFetchMap("/users/$id", method: "DELETE");
   }
 
   Future<void> create(Map<String, dynamic> body) async {
-  await _apiFetchMap("/users", method: "POST", body: body);
+    // Kirim roles dalam bentuk list of int
+    if (body["roles"] is List) {
+      body["roles"] = (body["roles"] as List)
+          .map((e) => e is int ? e : int.tryParse(e.toString()))
+          .whereType<int>()
+          .toList();
+    }
+    await _apiFetchMap("/users", method: "POST", body: body);
+  }
+
+  Future<void> update(int id, Map<String, dynamic> body) async {
+    // Kirim roles dalam bentuk list of int
+    if (body["roles"] is List) {
+      body["roles"] = (body["roles"] as List)
+          .map((e) => e is int ? e : int.tryParse(e.toString()))
+          .whereType<int>()
+          .toList();
+    }
+
+    // Hapus null biar nggak dikirim
+    body.removeWhere((key, value) => value == null);
+
+    await _apiFetchMap("/users/$id", method: "PUT", body: body);
+  }
 }
-}
+
 
 // -------------------- Reports API --------------------
 class ReportApi {
@@ -253,6 +298,8 @@ class RoleApi {
     return jsonDecode(res.body);
   }
 }
+
+
 
 // -------------------- API Singleton --------------------
 class API {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'lab_task/lab_task_tab.dart';
 import 'user.dart';
 import './report.dart';
+import 'settings.dart';
 
 class TabsScreen extends StatefulWidget {
   final int roleId; // 1: Sampler, 2: Analyst, 3: Superintendent, 4: Admin, 5: User, 6: Manager
@@ -22,58 +23,63 @@ class _TabsScreenState extends State<TabsScreen> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _allTabs = [
-      const ReportScreen(), // langsung pakai ReportScreen
-      LabTaskTab(roleId: widget.roleId),
       const DashboardTab(),
+      const ReportScreen(), // langsung pakai ReportScreen
+      LabTaskTab(roleId: widget.roleId), 
       const UsersTabPlaceholder(), // placeholder untuk navigasi ke UserScreen
-      const SettingsTab(),
+      const SettingsScreen(),
     ];
   }
 
   // Role-based tabs
-  List<Widget> get _tabsForRole {
-    switch (widget.roleId) {
-      case 1: // Sampler
-      case 2: // Analyst
-      case 3: // Superintendent
-      case 6: // Manager
-        return [_allTabs[0], _allTabs[2], _allTabs[1]]; // Reports, Dashboard, LabTask
-      case 4: // Admin
-        return _allTabs; // Reports, LabTask, Dashboard, Users, Settings
-      case 5: // User
-      default:
-        return [_allTabs[2], _allTabs[0], _allTabs[4]]; // Dashboard, Reports, Settings
-    }
+  // Role-based tabs
+List<Widget> get _tabsForRole {
+  switch (widget.roleId) {
+    case 1: // Sampler
+    case 2: // Analyst
+    case 3: // Superintendent
+    case 6: // Manager
+      return [_allTabs[0], _allTabs[2], _allTabs[1], _allTabs[4]]; 
+      // Reports, LabTask, Dashboard, Settings
+    case 4: // Admin
+      return _allTabs; // semua tab
+    case 5: // User
+    default:
+      return [_allTabs[2], _allTabs[0], _allTabs[4]]; 
+      // Dashboard, Reports, Settings
   }
+}
 
-  List<BottomNavigationBarItem> get _navItems {
-    switch (widget.roleId) {
-      case 1:
-      case 2:
-      case 3:
-      case 6:
-        return [
-          const BottomNavigationBarItem(icon: Icon(Icons.report), label: 'Reports'),
-          const BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Dashboard'),
-          const BottomNavigationBarItem(icon: Icon(Icons.task), label: 'Lab Task'),
-        ];
-      case 4: // Admin
-        return [
-          const BottomNavigationBarItem(icon: Icon(Icons.report), label: 'Reports'),
-          const BottomNavigationBarItem(icon: Icon(Icons.task), label: 'Lab Task'),
-          const BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Dashboard'),
-          const BottomNavigationBarItem(icon: Icon(Icons.people), label: 'Users'),
-          const BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
-        ];
-      case 5:
-      default:
-        return [
-          const BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Dashboard'),
-          const BottomNavigationBarItem(icon: Icon(Icons.report), label: 'Reports'),
-          const BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
-        ];
-    }
+List<BottomNavigationBarItem> get _navItems {
+  switch (widget.roleId) {
+    case 1:
+    case 2:
+    case 3:
+    case 6:
+      return [
+        const BottomNavigationBarItem(icon: Icon(Icons.report), label: 'Reports'),
+        const BottomNavigationBarItem(icon: Icon(Icons.task), label: 'Lab Task'),
+        const BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Dashboard'),
+        const BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
+      ];
+    case 4: // Admin
+      return [
+        const BottomNavigationBarItem(icon: Icon(Icons.report), label: 'Reports'),
+        const BottomNavigationBarItem(icon: Icon(Icons.task), label: 'Lab Task'),
+        const BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Dashboard'),
+        const BottomNavigationBarItem(icon: Icon(Icons.people), label: 'Users'),
+        const BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
+      ];
+    case 5:
+    default:
+      return [
+        const BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Dashboard'),
+        const BottomNavigationBarItem(icon: Icon(Icons.report), label: 'Reports'),
+        const BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
+      ];
   }
+}
+
 
   final Color activeColor = const Color(0xFF2E7D32);
   final Color inactiveColor = Colors.grey;
