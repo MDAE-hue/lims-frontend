@@ -1,0 +1,212 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+// -------------------- Models --------------------
+class User {
+  int id;
+  String name;
+  List<String>? roles;
+  String? email;
+  int? departmentId;
+
+  User({
+    required this.id,
+    required this.name,
+    this.roles,
+    this.email,
+    this.departmentId,
+  });
+
+  factory User.fromJson(Map<String, dynamic> json) {
+    List<String>? parsedRoles;
+    if (json['roles'] != null) {
+      parsedRoles = (json['roles'] as List)
+          .map((r) => r is String ? r : (r['name']?.toString() ?? ''))
+          .toList();
+    }
+
+    return User(
+      id: json['id'],
+      name: json['name'],
+      roles: parsedRoles,
+      email: json['email'],
+      departmentId: json['department_id'],
+    );
+  }
+}
+
+class Report {
+  int id;
+  String noReport;
+  String? remark;
+  String? location;
+  int? departmentId;
+  int? statusId;
+  Map<String, dynamic>? raw; // simpan JSON mentah dari API
+
+  Report({
+    required this.id,
+    required this.noReport,
+    this.remark,
+    this.location,
+    this.departmentId,
+    this.statusId,
+    this.raw,
+  });
+
+  factory Report.fromJson(Map<String, dynamic> json) => Report(
+        id: json['id'],
+        noReport: json['no_report'] ?? "-",
+        remark: json['remark'],
+        location: json['location'],
+        departmentId: json['department_id'],
+        statusId: json['status_id'],
+        raw: json,
+      );
+
+  String get status => raw?['status_name'] ?? '-';
+  String get requestedByName => raw?['requested_by_name'] ?? '-';
+}
+
+
+
+class TestDetail {
+  int? id;
+  int? reportId;
+  String? result;
+  String? description;
+
+  TestDetail({this.id, this.reportId, this.result, this.description});
+
+  factory TestDetail.fromJson(Map<String, dynamic> json) => TestDetail(
+        id: json['id'],
+        reportId: json['report_id'],
+        result: json['result'],
+        description: json['description'],
+      );
+}
+
+// -------------------- Config --------------------
+// const String BASE_URL = "http://127.0.0.1:8000/api";
+const String BASE_URL = "http://10.0.2.2:8000/api";
+// -------------------- Helper --------------------
+Future<String> _getToken() async {
+  final prefs = await SharedPreferences.getInstance();
+  return prefs.getString("token") ?? "";
+}
+
+Future<Map<String, dynamic>> _apiFetchMap(String endpoint,
+    {String method = "GET", Map<String, dynamic>? body}) async {
+  final token = await _getToken();
+  final headers = {
+    'Accept': 'application/json',
+    'Content-Type': 'application/json',
+    if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+  };
+
+  final url = Uri.parse(endpoint.startsWith("/") ? "$BASE_URL$endpoint" : "$BASE_URL/$endpoint");
+
+  late http.Response res;
+  switch (method.toUpperCase()) {
+    case "POST":
+      res = await http.post(url, headers: headers, body: jsonEncode(body));
+      break;
+    case "PUT":
+      res = await http.put(url, headers: headers, body: jsonEncode(body));
+      break;
+    case "DELETE":
+      res = await http.delete(url, headers: headers);
+      break;
+    default:
+      res = await http.get(url, headers: headers);
+  }
+
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    throw Exception("Request gagal (${res.statusCode}): ${res.body}");
+  }
+
+  final decoded = jsonDecode(res.body);
+  if (decoded is Map<String, dynamic>) return decoded;
+  if (decoded is List) return {'data': decoded};
+  throw Exception("Response bukan JSON valid: ${res.body}");
+}
+
+// -------------------- Normalize --------------------
+List<T> fromJsonList<T>(dynamic payload, T Function(Map<String, dynamic>) fromJson) {
+  if (payload == null) return [];
+  if (payload is List) return payload.map((e) => fromJson(e as Map<String, dynamic>)).toList();
+  if (payload is Map<String, dynamic>) {
+    if (payload['data'] is List) return (payload['data'] as List).map((e) => fromJson(e as Map<String, dynamic>)).toList();
+    if (payload['users'] is List) return (payload['users'] as List).map((e) => fromJson(e as Map<String, dynamic>)).toList();
+    if (payload['reports'] is List) return (payload['reports'] as List).map((e) => fromJson(e as Map<String, dynamic>)).toList();
+    return [fromJson(payload)];
+  }
+  return [];
+}
+
+// -------------------- Auth API --------------------
+class AuthApi {
+  Future<Map<String, dynamic>> login(String email, String password) async {
+    return await _apiFetchMap("/login", method: "POST", body: {"email": email, "password": password});
+  }
+
+  Future<Map<String, dynamic>> me() async {
+    return await _apiFetchMap("/me");
+  }
+}
+
+// -------------------- Users API --------------------
+class UserApi {
+  Future<List<User>> list() async {
+    final data = await _apiFetchMap("/users");
+    return fromJsonList(data, (json) => User.fromJson(json));
+  }
+
+  Future<User?> detail(int id) async {
+    final data = await _apiFetchMap("/users/$id");
+    final map = data['data'] ?? data;
+    return User.fromJson(map as Map<String, dynamic>);
+  }
+}
+
+// -------------------- Reports API --------------------
+class ReportApi {
+  Future<List<Report>> list() async {
+    final data = await _apiFetchMap("/laboratory/reports");
+    return fromJsonList(data, (json) => Report.fromJson(json));
+  }
+
+  Future<Report?> detail(int id) async {
+    final data = await _apiFetchMap("/laboratory/reports/$id");
+    final map = data['report'] ?? data;
+    return Report.fromJson(map);
+  }
+}
+
+// -------------------- Test API --------------------
+class TestApi {
+  Future<List<TestDetail>> getByReport(int reportId) async {
+    final data = await _apiFetchMap("/laboratory/reports/$reportId/test-details");
+    if (data['data'] is List) return (data['data'] as List).map((e) => TestDetail.fromJson(e)).toList();
+    return [];
+  }
+
+  Future<TestDetail?> create(Map<String, dynamic> payload) async {
+    final data = await _apiFetchMap("/test-details", method: "POST", body: payload);
+    return TestDetail.fromJson(data);
+  }
+
+  Future<TestDetail?> update(int id, Map<String, dynamic> payload) async {
+    final data = await _apiFetchMap("/test-details/$id", method: "PUT", body: payload);
+    return TestDetail.fromJson(data);
+  }
+}
+
+// -------------------- API Singleton --------------------
+class API {
+  static final auth = AuthApi();
+  static final users = UserApi();
+  static final reports = ReportApi();
+  static final test = TestApi();
+}
