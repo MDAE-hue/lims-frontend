@@ -67,8 +67,10 @@ class Report {
   String? remark;
   String? location;
   int? departmentId;
+  Map<String, dynamic>? department; // ambil object department
   int? statusId;
-  Map<String, dynamic>? raw; // simpan JSON mentah dari API
+  Map<String, dynamic>? status; // ambil object status
+  Map<String, dynamic>? raw;
 
   Report({
     required this.id,
@@ -76,7 +78,8 @@ class Report {
     this.remark,
     this.location,
     this.departmentId,
-    this.statusId,
+    this.department,
+    this.status,
     this.raw,
   });
 
@@ -86,13 +89,22 @@ class Report {
         remark: json['remark'],
         location: json['location'],
         departmentId: json['department_id'],
-        statusId: json['status_id'],
+        department: json['department'],
+        status: json['status'],
         raw: json,
       );
 
-  String get status => raw?['status_name'] ?? '-';
+  // Getter untuk nama departemen
+  String get departmentName => department?['name'] ?? '-';
+
+  // Getter untuk nama status
+  String get statusName => status?['name'] ?? '-';
+
   String get requestedByName => raw?['requested_by_name'] ?? '-';
+  String get samplerName => raw?['sampler_name'] ?? '-';
+  String get analystName => raw?['analyst_name'] ?? '-';
 }
+
 
 
 
@@ -248,6 +260,35 @@ class ReportApi {
   }
 }
 
+// -------------------- Report Status API --------------------
+// -------------------- Report Status API --------------------
+class ReportStatusApi {
+  Map<int, String> _statusMap = {};
+
+  // Fetch semua status dari backend
+  Future<void> fetchStatusMap() async {
+    final token = await _getToken();
+    final res = await http.get(
+      Uri.parse('$BASE_URL/report-statuses'), // <-- sesuaikan endpoint backend
+      headers: {
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (res.statusCode != 200) throw Exception('Gagal ambil status');
+    final list = jsonDecode(res.body) as List;
+    _statusMap = {for (var e in list) e['id']: e['name']};
+  }
+
+  // Ambil nama status berdasarkan ID
+  String getStatusName(int? id) => _statusMap[id] ?? '-';
+
+  // Opsional: ambil seluruh map
+  Map<int, String> get allStatus => _statusMap;
+}
+
+
 // -------------------- Test API --------------------
 class TestApi {
   Future<List<TestDetail>> getByReport(int reportId) async {
@@ -307,6 +348,7 @@ class API {
   static final users = UserApi();
   static final reports = ReportApi();
   static final test = TestApi();
-  static final departments = DepartmentApi(); // ✅ baru
-  static final roles = RoleApi();        
+  static final departments = DepartmentApi();
+  static final roles = RoleApi();
+  static final reportStatus = ReportStatusApi(); // ✅ sudah masuk
 }

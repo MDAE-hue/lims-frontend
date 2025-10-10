@@ -15,7 +15,7 @@ class TabsScreen extends StatefulWidget {
 }
 
 class _TabsScreenState extends State<TabsScreen> with TickerProviderStateMixin {
-  int _currentIndex = 0;
+  int _currentIndex = 2;
 
   late final List<Widget> _allTabs;
 
@@ -23,9 +23,9 @@ class _TabsScreenState extends State<TabsScreen> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _allTabs = [
-      const DashboardTab(),
       const ReportScreen(), // langsung pakai ReportScreen
-      LabTaskTab(roleId: widget.roleId), 
+      LabTaskTab(roleId: widget.roleId),
+      const DashboardTab(), 
       const UsersTabPlaceholder(), // placeholder untuk navigasi ke UserScreen
       const SettingsScreen(),
     ];
