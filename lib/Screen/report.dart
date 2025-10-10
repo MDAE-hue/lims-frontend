@@ -9,13 +9,22 @@ class ReportScreen extends StatefulWidget {
   State<ReportScreen> createState() => _ReportScreenState();
 }
 
+// List role user (diisi dari login)
+List<String> userRoles = [];
+
 class _ReportScreenState extends State<ReportScreen> {
   bool loading = true;
   List<Report> reports = [];
 
+  bool hasRole(String role) {
+    return userRoles.contains(role);
+  }
+
   @override
   void initState() {
     super.initState();
+    // Contoh: ambil role dari API/SharedPreferences
+    userRoles = ['Admin', 'Superintendent']; // sesuaikan dengan login
     fetchReports();
   }
 
@@ -39,6 +48,7 @@ class _ReportScreenState extends State<ReportScreen> {
   Widget reportCard(Report report) {
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+      clipBehavior: Clip.hardEdge,
       child: Stack(
         children: [
           Padding(
@@ -69,34 +79,58 @@ class _ReportScreenState extends State<ReportScreen> {
                 Text("Remark: ${report.remark ?? '-'}"),
                 const SizedBox(height: 2),
 
-                // Sampler & Analyst (ambil dari raw atau relasi)
-                Text("Sampler: ${report.raw?['sampler_name'] ?? '-'}"),
-                Text("Analyst: ${report.raw?['analyst_name'] ?? '-'}"),
+                // Sampler & Analyst
+                Text("Sampler: ${report.samplerName ?? '-'}"),
+                Text("Analyst: ${report.analystName ?? '-'}"),
+                const SizedBox(height: 8),
+
+                // Tombol role-based jika status Requested dan user Admin/Superintendent
+                if (report.statusName.toLowerCase() == 'requested' &&
+                    (hasRole('Admin') || hasRole('Superintendent')))
+                  Row(
+                    children: [
+                      ElevatedButton(
+                        onPressed: () {
+                          print('Reject ${report.noReport}');
+                        },
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red),
+                        child: const Text('Reject'),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        onPressed: () {
+                          print('Review ${report.noReport}');
+                        },
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green),
+                        child: const Text('Review'),
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),
 
           // Badge status di pojok kanan atas
-          // Badge status
-Positioned(
-  top: 8,
-  right: 8,
-  child: Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(
-      color: _statusColor(report.statusName), // warna sesuai status
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Text(
-      report.statusName,
-      style: const TextStyle(
-          color: Colors.white,
-          fontSize: 12,
-          fontWeight: FontWeight.bold),
-    ),
-  ),
-),
-
+          Positioned(
+            top: 8,
+            right: 8,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: _statusColor(report.statusName), // warna sesuai status
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                report.statusName,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
         ],
       ),
     );
