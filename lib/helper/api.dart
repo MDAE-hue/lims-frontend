@@ -9,6 +9,7 @@ class User {
   List<String>? roles;
   String? email;
   int? departmentId;
+  String? departmentName;
 
   User({
     required this.id,
@@ -16,14 +17,23 @@ class User {
     this.roles,
     this.email,
     this.departmentId,
+    this.departmentName,
   });
 
-  factory User.fromJson(Map<String, dynamic> json) {
+   factory User.fromJson(Map<String, dynamic> json) {
     List<String>? parsedRoles;
     if (json['roles'] != null) {
       parsedRoles = (json['roles'] as List)
           .map((r) => r is String ? r : (r['name']?.toString() ?? ''))
           .toList();
+    }
+
+     // Ambil nama departemen jika ada relasi "department"
+    String? deptName;
+    if (json['department'] != null) {
+      if (json['department'] is Map && json['department']['name'] != null) {
+        deptName = json['department']['name'];
+      }
     }
 
     return User(
@@ -32,6 +42,7 @@ class User {
       roles: parsedRoles,
       email: json['email'],
       departmentId: json['department_id'],
+      departmentName: deptName, // 👈 Simpan nama departemen
     );
   }
 }
@@ -168,6 +179,14 @@ class UserApi {
     final map = data['data'] ?? data;
     return User.fromJson(map as Map<String, dynamic>);
   }
+
+   Future<void> delete(int id) async {
+    await _apiFetchMap("/users/$id", method: "DELETE");
+  }
+
+  Future<void> create(Map<String, dynamic> body) async {
+  await _apiFetchMap("/users", method: "POST", body: body);
+}
 }
 
 // -------------------- Reports API --------------------
@@ -203,10 +222,44 @@ class TestApi {
   }
 }
 
+// ------------------ DEPARTMENT API ------------------
+class DepartmentApi {
+  Future<List<dynamic>> list() async {
+    final token = await _getToken(); // ✅ perbaiki nama fungsi
+    final res = await http.get(
+      Uri.parse('$BASE_URL/departments'),
+      headers: {
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+    if (res.statusCode != 200) throw Exception('Gagal ambil departemen');
+    return jsonDecode(res.body);
+  }
+}
+
+// ------------------ ROLE API ------------------
+class RoleApi {
+  Future<List<dynamic>> list() async {
+    final token = await _getToken(); // ✅ perbaiki nama fungsi
+    final res = await http.get(
+      Uri.parse('$BASE_URL/roles'),
+      headers: {
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+    if (res.statusCode != 200) throw Exception('Gagal ambil role');
+    return jsonDecode(res.body);
+  }
+}
+
 // -------------------- API Singleton --------------------
 class API {
   static final auth = AuthApi();
   static final users = UserApi();
   static final reports = ReportApi();
   static final test = TestApi();
+  static final departments = DepartmentApi(); // ✅ baru
+  static final roles = RoleApi();        
 }
