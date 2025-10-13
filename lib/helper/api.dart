@@ -200,7 +200,6 @@ class AuthApi {
 }
 
 
-// -------------------- Users API --------------------
 // -------------------- USERS API --------------------
 class UserApi {
   Future<List<User>> list() async {
@@ -258,9 +257,14 @@ class ReportApi {
     final map = data['report'] ?? data;
     return Report.fromJson(map);
   }
+
+  // ✅ Tambahan baru
+  Future<void> create(Map<String, dynamic> body) async {
+    await _apiFetchMap("/laboratory/reports", method: "POST", body: body);
+  }
 }
 
-// -------------------- Report Status API --------------------
+
 // -------------------- Report Status API --------------------
 class ReportStatusApi {
   Map<int, String> _statusMap = {};

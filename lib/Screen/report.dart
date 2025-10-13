@@ -1,6 +1,6 @@
-// report_screen.dart
 import 'package:flutter/material.dart';
-import '../helper/api.dart'; // pastikan ini API class yang sudah dibuat
+import '../helper/api.dart';
+import './tambahreport.dart'; // ✅ import screen baru
 
 class ReportScreen extends StatefulWidget {
   const ReportScreen({super.key});
@@ -9,32 +9,26 @@ class ReportScreen extends StatefulWidget {
   State<ReportScreen> createState() => _ReportScreenState();
 }
 
-// List role user (diisi dari login)
 List<String> userRoles = [];
 
 class _ReportScreenState extends State<ReportScreen> {
   bool loading = true;
   List<Report> reports = [];
 
-  bool hasRole(String role) {
-    return userRoles.contains(role);
-  }
+  bool hasRole(String role) => userRoles.contains(role);
 
   @override
   void initState() {
     super.initState();
-    // Contoh: ambil role dari API/SharedPreferences
-    userRoles = ['Admin', 'Superintendent']; // sesuaikan dengan login
+    userRoles = ['Admin', 'Superintendent']; // contoh
     fetchReports();
   }
 
   Future<void> fetchReports() async {
     setState(() => loading = true);
     try {
-      final data = await API.reports.list(); // langsung ambil list Report
-      setState(() {
-        reports = data;
-      });
+      final data = await API.reports.list();
+      setState(() => reports = data);
     } catch (e) {
       print("Gagal ambil data report: $e");
       ScaffoldMessenger.of(context).showSnackBar(
@@ -56,54 +50,30 @@ class _ReportScreenState extends State<ReportScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // No Report
-                Text(
-                  report.noReport ?? '-',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 16),
-                ),
+                Text(report.noReport ?? '-', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                 const SizedBox(height: 6),
-
-                // Requester
-                Text(
-                  "Requester: ${report.requestedByName ?? '-'}",
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
+                Text("Requester: ${report.requestedByName ?? '-'}", style: const TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 4),
-
-                // Location
                 Text("Location: ${report.location ?? '-'}"),
                 const SizedBox(height: 2),
-
-                // Remark
                 Text("Remark: ${report.remark ?? '-'}"),
                 const SizedBox(height: 2),
-
-                // Sampler & Analyst
                 Text("Sampler: ${report.samplerName ?? '-'}"),
                 Text("Analyst: ${report.analystName ?? '-'}"),
                 const SizedBox(height: 8),
-
-                // Tombol role-based jika status Requested dan user Admin/Superintendent
                 if (report.statusName.toLowerCase() == 'requested' &&
                     (hasRole('Admin') || hasRole('Superintendent')))
                   Row(
                     children: [
                       ElevatedButton(
-                        onPressed: () {
-                          print('Reject ${report.noReport}');
-                        },
-                        style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.red),
+                        onPressed: () => print('Reject ${report.noReport}'),
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
                         child: const Text('Reject'),
                       ),
                       const SizedBox(width: 8),
                       ElevatedButton(
-                        onPressed: () {
-                          print('Review ${report.noReport}');
-                        },
-                        style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.green),
+                        onPressed: () => print('Review ${report.noReport}'),
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
                         child: const Text('Review'),
                       ),
                     ],
@@ -111,23 +81,18 @@ class _ReportScreenState extends State<ReportScreen> {
               ],
             ),
           ),
-
-          // Badge status di pojok kanan atas
           Positioned(
             top: 8,
             right: 8,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: _statusColor(report.statusName), // warna sesuai status
+                color: _statusColor(report.statusName),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
                 report.statusName,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold),
+                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
               ),
             ),
           ),
@@ -136,7 +101,6 @@ class _ReportScreenState extends State<ReportScreen> {
     );
   }
 
-  // Fungsi bantu untuk warna badge status
   Color _statusColor(String? status) {
     switch (status?.toLowerCase()) {
       case 'in progress':
@@ -164,10 +128,21 @@ class _ReportScreenState extends State<ReportScreen> {
                   onRefresh: fetchReports,
                   child: ListView.builder(
                     itemCount: reports.length,
-                    itemBuilder: (context, index) =>
-                        reportCard(reports[index]),
+                    itemBuilder: (context, index) => reportCard(reports[index]),
                   ),
                 ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () async {
+          final result = await Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => const ReportAddScreen()),
+          );
+          if (result == true) {
+            fetchReports(); // refresh setelah tambah
+          }
+        },
+        child: const Icon(Icons.add),
+      ),
     );
   }
 }
