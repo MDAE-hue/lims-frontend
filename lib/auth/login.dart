@@ -30,7 +30,7 @@ class _LoginScreenState extends State<LoginScreen> {
             TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text("OK"),
-            )
+            ),
           ],
         ),
       );
@@ -51,7 +51,10 @@ class _LoginScreenState extends State<LoginScreen> {
             title: const Text("Login Gagal"),
             content: Text(response['message'] ?? "Invalid credentials"),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(context), child: const Text("OK"))
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text("OK"),
+              ),
             ],
           ),
         );
@@ -62,13 +65,23 @@ class _LoginScreenState extends State<LoginScreen> {
       await prefs.setString("token", token);
       await prefs.setString("user", jsonEncode(user));
 
+      // ✅ Tambahkan simpan userId & name
+      await prefs.setInt("userId", user['id']);
+      await prefs.setString("name", user['name']);
+
       // tentukan role
-      final roles = user['roles'] is List ? List<String>.from(user['roles']) : [];
+      final roles = user['roles'] is List
+          ? List<String>.from(user['roles'])
+          : [];
       int roleId = 5; // default User
-      if (roles.contains("Admin")) roleId = 4;
-      else if (roles.contains("Manager") || roles.contains("Superintendent")) roleId = 6;
-      else if (roles.contains("Sampler")) roleId = 1;
-      else if (roles.contains("Analyst")) roleId = 2;
+      if (roles.contains("Admin"))
+        roleId = 4;
+      else if (roles.contains("Manager") || roles.contains("Superintendent"))
+        roleId = 6;
+      else if (roles.contains("Sampler"))
+        roleId = 1;
+      else if (roles.contains("Analyst"))
+        roleId = 2;
 
       await prefs.setInt("roleId", roleId);
 
@@ -83,7 +96,10 @@ class _LoginScreenState extends State<LoginScreen> {
           title: const Text("Error"),
           content: const Text("Tidak bisa terhubung ke server"),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text("OK"))
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("OK"),
+            ),
           ],
         ),
       );
@@ -109,14 +125,18 @@ class _LoginScreenState extends State<LoginScreen> {
                   color: Colors.black12,
                   blurRadius: 6,
                   offset: Offset(0, 2),
-                )
+                ),
               ],
             ),
             child: Column(
               children: [
                 const Text(
                   "LIMS",
-                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Color(0xFF1F2937)),
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1F2937),
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -128,7 +148,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   controller: emailController,
                   decoration: InputDecoration(
                     labelText: "Email",
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                     filled: true,
                     fillColor: const Color(0xFFF9FAFB),
                   ),
@@ -139,7 +161,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   obscureText: true,
                   decoration: InputDecoration(
                     labelText: "Password",
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                     filled: true,
                     fillColor: const Color(0xFFF9FAFB),
                   ),
@@ -152,13 +176,18 @@ class _LoginScreenState extends State<LoginScreen> {
                     onPressed: loading ? null : handleLogin,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF2563EB),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                     child: loading
                         ? const CircularProgressIndicator(color: Colors.white)
                         : const Text(
                             "Login",
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
                           ),
                   ),
                 ),

@@ -36,10 +36,13 @@ class _TabsScreenState extends State<TabsScreen> with TickerProviderStateMixin {
 List<Widget> get _tabsForRole {
   switch (widget.roleId) {
     case 1: // Sampler
+      return [_allTabs[0], _allTabs[1], _allTabs[2], _allTabs[4]];
     case 2: // Analyst
+      return [_allTabs[0], _allTabs[1], _allTabs[2], _allTabs[4]];
     case 3: // Superintendent
+    return [_allTabs[0], _allTabs[1], _allTabs[2], _allTabs[4]]; 
     case 6: // Manager
-      return [_allTabs[0], _allTabs[2], _allTabs[1], _allTabs[4]]; 
+      return [_allTabs[0], _allTabs[1], _allTabs[2], _allTabs[4]]; 
       // Reports, LabTask, Dashboard, Settings
     case 4: // Admin
       return _allTabs; // semua tab

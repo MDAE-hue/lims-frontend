@@ -60,7 +60,6 @@ class User {
   List<int> get rolesIds => _roleIds ?? [];
 }
 
-
 class Report {
   int id;
   String noReport;
@@ -84,15 +83,15 @@ class Report {
   });
 
   factory Report.fromJson(Map<String, dynamic> json) => Report(
-        id: json['id'],
-        noReport: json['no_report'] ?? "-",
-        remark: json['remark'],
-        location: json['location'],
-        departmentId: json['department_id'],
-        department: json['department'],
-        status: json['status'],
-        raw: json,
-      );
+    id: json['id'],
+    noReport: json['no_report'] ?? "-",
+    remark: json['remark'],
+    location: json['location'],
+    departmentId: json['department_id'],
+    department: json['department'],
+    status: json['status'],
+    raw: json,
+  );
 
   // Getter untuk nama departemen
   String get departmentName => department?['name'] ?? '-';
@@ -105,9 +104,6 @@ class Report {
   String get analystName => raw?['analyst_name'] ?? '-';
 }
 
-
-
-
 class TestDetail {
   int? id;
   int? reportId;
@@ -117,11 +113,11 @@ class TestDetail {
   TestDetail({this.id, this.reportId, this.result, this.description});
 
   factory TestDetail.fromJson(Map<String, dynamic> json) => TestDetail(
-        id: json['id'],
-        reportId: json['report_id'],
-        result: json['result'],
-        description: json['description'],
-      );
+    id: json['id'],
+    reportId: json['report_id'],
+    result: json['result'],
+    description: json['description'],
+  );
 }
 
 // -------------------- Config --------------------
@@ -133,8 +129,35 @@ Future<String> _getToken() async {
   return prefs.getString("token") ?? "";
 }
 
-Future<Map<String, dynamic>> _apiFetchMap(String endpoint,
-    {String method = "GET", Map<String, dynamic>? body}) async {
+Future<Map<String, dynamic>> _apiFetchMap(
+  String endpoint, {
+  String method = "GET",
+  Map<String, dynamic>? body,
+  int retries = 2,
+}) async {
+  try {
+    return await _apiFetchMapInternal(endpoint, method: method, body: body);
+  } catch (e) {
+    if (retries > 0) {
+      print("Retrying $_apiFetchMap ($retries retries left) due to: $e");
+      // Tunggu sebentar sebelum retry, misal 500ms
+      await Future.delayed(Duration(milliseconds: 500));
+      return _apiFetchMap(
+        endpoint,
+        method: method,
+        body: body,
+        retries: retries - 1,
+      );
+    }
+    rethrow;
+  }
+}
+
+Future<Map<String, dynamic>> _apiFetchMapInternal(
+  String endpoint, {
+  String method = "GET",
+  Map<String, dynamic>? body,
+}) async {
   final token = await _getToken();
   final headers = {
     'Accept': 'application/json',
@@ -142,50 +165,103 @@ Future<Map<String, dynamic>> _apiFetchMap(String endpoint,
     if (token.isNotEmpty) 'Authorization': 'Bearer $token',
   };
 
-  final url = Uri.parse(endpoint.startsWith("/") ? "$BASE_URL$endpoint" : "$BASE_URL/$endpoint");
+  final url = Uri.parse(
+    endpoint.startsWith("/") ? "$BASE_URL$endpoint" : "$BASE_URL/$endpoint",
+  );
 
   late http.Response res;
-  switch (method.toUpperCase()) {
-    case "POST":
-      res = await http.post(url, headers: headers, body: jsonEncode(body));
-      break;
-    case "PUT":
-      res = await http.put(url, headers: headers, body: jsonEncode(body));
-      break;
-    case "DELETE":
-      res = await http.delete(url, headers: headers);
-      break;
-    default:
-      res = await http.get(url, headers: headers);
+  try {
+    switch (method.toUpperCase()) {
+      case "POST":
+        res = await http.post(url, headers: headers, body: jsonEncode(body));
+        break;
+      case "PUT":
+        res = await http.put(url, headers: headers, body: jsonEncode(body));
+        break;
+      case "DELETE":
+        res = await http.delete(url, headers: headers);
+        break;
+      default:
+        res = await http.get(url, headers: headers);
+    }
+  } catch (e) {
+    throw Exception("Request gagal: $e");
   }
 
   if (res.statusCode < 200 || res.statusCode >= 300) {
     throw Exception("Request gagal (${res.statusCode}): ${res.body}");
   }
 
-  final decoded = jsonDecode(res.body);
+  // --- Robust JSON decoding ---
+  String raw = res.body.trim();
+
+  if (raw.isEmpty) throw Exception("Response kosong");
+
+  // Hapus karakter sebelum '[' atau '{'
+  final jsonStart = raw.indexOf(RegExp(r'[\[\{]'));
+  if (jsonStart < 0) throw Exception("Response bukan JSON valid: ${res.body}");
+  raw = raw.substring(jsonStart);
+
+  // Perbaiki typo common (misal 'nll' → null)
+  raw = raw.replaceAll(RegExp(r'\bnll\b'), 'null');
+  raw = raw.replaceAll(RegExp(r'\"(\w+)\"null'), r'"\1": null');
+
+  dynamic decoded;
+  try {
+    decoded = jsonDecode(raw);
+  } catch (e) {
+    throw Exception("JSON decode error: $e\nResponse: $raw");
+  }
+
   if (decoded is Map<String, dynamic>) return decoded;
   if (decoded is List) return {'data': decoded};
+
   throw Exception("Response bukan JSON valid: ${res.body}");
 }
 
 // -------------------- Normalize --------------------
-List<T> fromJsonList<T>(dynamic payload, T Function(Map<String, dynamic>) fromJson) {
-  if (payload == null) return [];
-  if (payload is List) return payload.map((e) => fromJson(e as Map<String, dynamic>)).toList();
-  if (payload is Map<String, dynamic>) {
-    if (payload['data'] is List) return (payload['data'] as List).map((e) => fromJson(e as Map<String, dynamic>)).toList();
-    if (payload['users'] is List) return (payload['users'] as List).map((e) => fromJson(e as Map<String, dynamic>)).toList();
-    if (payload['reports'] is List) return (payload['reports'] as List).map((e) => fromJson(e as Map<String, dynamic>)).toList();
-    return [fromJson(payload)];
+List<T> fromJsonList<T>(
+  dynamic payload,
+  T Function(Map<String, dynamic>) fromJson,
+) {
+  final List<T> result = [];
+  if (payload == null) return result;
+
+  Iterable items;
+  if (payload is List) {
+    items = payload;
+  } else if (payload is Map<String, dynamic>) {
+    if (payload['data'] is List)
+      items = payload['data'];
+    else if (payload['users'] is List)
+      items = payload['users'];
+    else if (payload['reports'] is List)
+      items = payload['reports'];
+    else
+      return [fromJson(payload)];
+  } else {
+    return [];
   }
-  return [];
+
+  for (var e in items) {
+    try {
+      result.add(fromJson(e as Map<String, dynamic>));
+    } catch (ex) {
+      // Log saja tapi lanjutkan
+      print("Gagal parse item: $ex\nItem: $e");
+    }
+  }
+  return result;
 }
 
 // -------------------- Auth API --------------------
 class AuthApi {
   Future<Map<String, dynamic>> login(String email, String password) async {
-    return await _apiFetchMap("/login", method: "POST", body: {"email": email, "password": password});
+    return await _apiFetchMap(
+      "/login",
+      method: "POST",
+      body: {"email": email, "password": password},
+    );
   }
 
   Future<Map<String, dynamic>> me() async {
@@ -198,7 +274,6 @@ class AuthApi {
     await prefs.remove("token");
   }
 }
-
 
 // -------------------- USERS API --------------------
 class UserApi {
@@ -244,7 +319,6 @@ class UserApi {
   }
 }
 
-
 // -------------------- Reports API --------------------
 class ReportApi {
   Future<List<Report>> list() async {
@@ -262,8 +336,11 @@ class ReportApi {
   Future<void> create(Map<String, dynamic> body) async {
     await _apiFetchMap("/laboratory/reports", method: "POST", body: body);
   }
-}
 
+  Future<void> update(int id, Map<String, dynamic> body) async {
+    await _apiFetchMap("/laboratory/reports/$id", method: "PUT", body: body);
+  }
+}
 
 // -------------------- Report Status API --------------------
 class ReportStatusApi {
@@ -274,10 +351,7 @@ class ReportStatusApi {
     final token = await _getToken();
     final res = await http.get(
       Uri.parse('$BASE_URL/report-statuses'), // <-- sesuaikan endpoint backend
-      headers: {
-        'Accept': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
+      headers: {'Accept': 'application/json', 'Authorization': 'Bearer $token'},
     );
 
     if (res.statusCode != 200) throw Exception('Gagal ambil status');
@@ -292,22 +366,32 @@ class ReportStatusApi {
   Map<int, String> get allStatus => _statusMap;
 }
 
-
 // -------------------- Test API --------------------
 class TestApi {
   Future<List<TestDetail>> getByReport(int reportId) async {
-    final data = await _apiFetchMap("/laboratory/reports/$reportId/test-details");
-    if (data['data'] is List) return (data['data'] as List).map((e) => TestDetail.fromJson(e)).toList();
+    final data = await _apiFetchMap(
+      "/laboratory/reports/$reportId/test-details",
+    );
+    if (data['data'] is List)
+      return (data['data'] as List).map((e) => TestDetail.fromJson(e)).toList();
     return [];
   }
 
   Future<TestDetail?> create(Map<String, dynamic> payload) async {
-    final data = await _apiFetchMap("/test-details", method: "POST", body: payload);
+    final data = await _apiFetchMap(
+      "/test-details",
+      method: "POST",
+      body: payload,
+    );
     return TestDetail.fromJson(data);
   }
 
   Future<TestDetail?> update(int id, Map<String, dynamic> payload) async {
-    final data = await _apiFetchMap("/test-details/$id", method: "PUT", body: payload);
+    final data = await _apiFetchMap(
+      "/test-details/$id",
+      method: "PUT",
+      body: payload,
+    );
     return TestDetail.fromJson(data);
   }
 }
@@ -318,10 +402,7 @@ class DepartmentApi {
     final token = await _getToken(); // ✅ perbaiki nama fungsi
     final res = await http.get(
       Uri.parse('$BASE_URL/departments'),
-      headers: {
-        'Accept': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
+      headers: {'Accept': 'application/json', 'Authorization': 'Bearer $token'},
     );
     if (res.statusCode != 200) throw Exception('Gagal ambil departemen');
     return jsonDecode(res.body);
@@ -334,17 +415,36 @@ class RoleApi {
     final token = await _getToken(); // ✅ perbaiki nama fungsi
     final res = await http.get(
       Uri.parse('$BASE_URL/roles'),
-      headers: {
-        'Accept': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
+      headers: {'Accept': 'application/json', 'Authorization': 'Bearer $token'},
     );
     if (res.statusCode != 200) throw Exception('Gagal ambil role');
     return jsonDecode(res.body);
   }
 }
 
+// -------------------- Tasks API --------------------
+class TasksApi {
+  // Ambil semua task berdasarkan roleId
+  Future<List<Map<String, dynamic>>> listByRoleId(int roleId) async {
+    final token = await _getToken();
+    final res = await http.get(
+      Uri.parse(
+        '$BASE_URL/tasks?role_id=$roleId',
+      ), // sesuaikan endpoint backend
+      headers: {'Accept': 'application/json', 'Authorization': 'Bearer $token'},
+    );
 
+    if (res.statusCode != 200) {
+      throw Exception('Gagal ambil tasks untuk role $roleId');
+    }
+
+    final data = jsonDecode(res.body);
+    if (data is List) return List<Map<String, dynamic>>.from(data);
+    if (data['data'] is List)
+      return List<Map<String, dynamic>>.from(data['data']);
+    return [];
+  }
+}
 
 // -------------------- API Singleton --------------------
 class API {
@@ -354,5 +454,6 @@ class API {
   static final test = TestApi();
   static final departments = DepartmentApi();
   static final roles = RoleApi();
-  static final reportStatus = ReportStatusApi(); // ✅ sudah masuk
+  static final reportStatus = ReportStatusApi();
+  static final tasks = TasksApi(); // ✅ sudah masuk
 }

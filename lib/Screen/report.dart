@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../helper/api.dart';
-import './tambahreport.dart'; // ✅ import screen baru
+import './tambahreport.dart';
 
 class ReportScreen extends StatefulWidget {
   const ReportScreen({super.key});
@@ -9,19 +11,31 @@ class ReportScreen extends StatefulWidget {
   State<ReportScreen> createState() => _ReportScreenState();
 }
 
-List<String> userRoles = [];
-
 class _ReportScreenState extends State<ReportScreen> {
   bool loading = true;
   List<Report> reports = [];
+  List<String> userRoles = [];
 
   bool hasRole(String role) => userRoles.contains(role);
 
   @override
   void initState() {
     super.initState();
-    userRoles = ['Admin', 'Superintendent']; // contoh
+    loadUserRoles();
     fetchReports();
+  }
+
+  Future<void> loadUserRoles() async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    final userString = prefs.getString('user');
+    if (userString != null) {
+      final userMap = jsonDecode(userString);
+      final roles = userMap['roles'];
+      if (roles != null && roles is List) {
+        userRoles = roles.map((e) => e.toString()).toList();
+      }
+    }
+    setState(() {}); // update UI setelah roles dimuat
   }
 
   Future<void> fetchReports() async {
@@ -50,17 +64,18 @@ class _ReportScreenState extends State<ReportScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(report.noReport ?? '-', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                Text(report.noReport, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                 const SizedBox(height: 6),
-                Text("Requester: ${report.requestedByName ?? '-'}", style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text("Requester: ${report.requestedByName}", style: const TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 4),
                 Text("Location: ${report.location ?? '-'}"),
                 const SizedBox(height: 2),
                 Text("Remark: ${report.remark ?? '-'}"),
                 const SizedBox(height: 2),
-                Text("Sampler: ${report.samplerName ?? '-'}"),
-                Text("Analyst: ${report.analystName ?? '-'}"),
+                Text("Sampler: ${report.samplerName}"),
+                Text("Analyst: ${report.analystName}"),
                 const SizedBox(height: 8),
+                // tombol hanya muncul jika status requested dan role Admin/Superintendent
                 if (report.statusName.toLowerCase() == 'requested' &&
                     (hasRole('Admin') || hasRole('Superintendent')))
                   Row(

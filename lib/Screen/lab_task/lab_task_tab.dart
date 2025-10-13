@@ -1,88 +1,255 @@
-// lab_task_tab.dart
 import 'package:flutter/material.dart';
 import 'lab_task_detail.dart';
+import '../../helper/api.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-class LabTaskTab extends StatelessWidget {
+class LabTaskTab extends StatefulWidget {
   final int roleId;
   const LabTaskTab({super.key, required this.roleId});
 
   @override
-  Widget build(BuildContext context) {
-    // Untuk Admin tampilkan sub-menu floating
-    if (roleId == 4) {
-      return Scaffold(
-        body: Center(child: Text('Lab Task Admin')),
-        floatingActionButton: FloatingActionButton(
-          child: const Icon(Icons.add_task),
-          onPressed: () {
-            showDialog(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('Pilih Role Lab Task'),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ElevatedButton(
-                      child: const Text('Sampler'),
-                      onPressed: () {
-                        Navigator.pop(context);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const LabTaskDetailScreen(role: 'Sampler')),
-                        );
-                      },
-                    ),
-                    ElevatedButton(
-                      child: const Text('Analyst'),
-                      onPressed: () {
-                        Navigator.pop(context);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const LabTaskDetailScreen(role: 'Analyst')),
-                        );
-                      },
-                    ),
-                    ElevatedButton(
-                      child: const Text('Superintendent'),
-                      onPressed: () {
-                        Navigator.pop(context);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) =>
-                                  const LabTaskDetailScreen(role: 'Superintendent')),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      );
-    }
-
-    // Untuk role selain Admin, tampilkan normal
-    return Scaffold(
-      body: Center(child: Text('Lab Task Tab - Role $roleId')),
-    );
-  }
+  State<LabTaskTab> createState() => _LabTaskTabState();
 }
 
-// lab_task_detail_screen.dart
+class _LabTaskTabState extends State<LabTaskTab> {
+  bool loading = false;
 
-class LabTaskDetailScreen extends StatelessWidget {
-  final String role;
-  const LabTaskDetailScreen({super.key, required this.role});
+  List<Report> samplerReports = [];
+  List<Report> analystReports = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchReports();
+  }
+
+  Future<void> _fetchReports() async {
+    setState(() => loading = true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final currentUserName = prefs.getString('name');
+
+      debugPrint("prefs keys: ${prefs.getKeys()}");
+      debugPrint("currentUserName: $currentUserName");
+
+      if (currentUserName == null) {
+        debugPrint("User name tidak ditemukan");
+        return;
+      }
+
+      final allReports = await API.reports.list();
+
+      // Reset list
+      samplerReports = [];
+      analystReports = [];
+
+      for (var report in allReports) {
+        // User terlibat di report ini sebagai sampler atau analyst
+        if (report.samplerName == currentUserName ||
+            report.analystName == currentUserName) {
+          // Tambahkan report ke kedua list
+          samplerReports.add(report);
+          analystReports.add(report);
+        }
+      }
+    } catch (e) {
+      debugPrint("Error fetch reports: $e");
+    } finally {
+      setState(() => loading = false);
+    }
+  }
+
+  Color _getStatusColor(String status) {
+    switch (status.toLowerCase()) {
+      case 'completed':
+        return Colors.green.shade600;
+      case 'in progress':
+        return Colors.orange.shade600;
+      case 'rejected':
+        return Colors.red.shade600;
+      case 'pending':
+      default:
+        return Colors.grey.shade500;
+    }
+  }
+
+  Widget _buildStatusChip(String status) {
+    return Chip(
+      label: Text(
+        status,
+        style: const TextStyle(color: Colors.white, fontSize: 12),
+      ),
+      backgroundColor: _getStatusColor(status),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    );
+  }
+
+  Widget _buildCard(String title, List<Report> reports, String role) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeInOut,
+      margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.grey.shade300,
+            offset: const Offset(0, 3),
+            blurRadius: 6,
+          ),
+        ],
+      ),
+      child: Card(
+        elevation: 0,
+        color: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: ExpansionTile(
+          initiallyExpanded: true,
+          collapsedBackgroundColor: Colors.grey.shade100,
+          iconColor: Colors.blueGrey.shade700,
+          collapsedIconColor: Colors.blueGrey.shade500,
+          title: Text(
+            title,
+            style: const TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 18,
+              color: Colors.black87,
+            ),
+          ),
+          children: [
+            if (reports.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(16.0),
+                child: Text('Tidak ada laporan yang tersedia.'),
+              )
+            else
+              ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                separatorBuilder: (_, __) =>
+                    Divider(color: Colors.grey.shade200, height: 1),
+                itemCount: reports.length,
+                itemBuilder: (context, index) {
+                  final r = reports[index];
+                  return ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: Colors.blue.shade50,
+                      child: Icon(
+                        Icons.assignment,
+                        color: Colors.blue.shade700,
+                      ),
+                    ),
+                    title: Text(
+                      r.noReport,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.person,
+                              size: 14,
+                              color: Colors.grey,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              "Sampler: ${r.samplerName}",
+                              style: TextStyle(
+                                color: Colors.grey.shade700,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.person_outline,
+                              size: 14,
+                              color: Colors.grey,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              "Analyst: ${r.analystName}",
+                              style: TextStyle(
+                                color: Colors.grey.shade700,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.label_important,
+                              size: 14,
+                              color: Colors.grey,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              "Status:",
+                              style: TextStyle(
+                                color: Colors.grey.shade600,
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            _buildStatusChip(r.statusName),
+                          ],
+                        ),
+                      ],
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right,
+                      color: Colors.grey,
+                    ),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => LabTaskDetailScreen(role: role),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Lab Task - $role')),
-      body: Center(child: Text('Daftar Lab Task untuk $role')),
+      backgroundColor: Colors.grey.shade50,
+      appBar: AppBar(
+        title: const Text('Lab Task'),
+        centerTitle: true,
+        backgroundColor: Colors.blue.shade700,
+      ),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : RefreshIndicator(
+              onRefresh: _fetchReports,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(bottom: 20),
+                child: Column(
+                  children: [
+                    const SizedBox(height: 10),
+                    _buildCard("Sampler Task", samplerReports, "Sampler"),
+                    _buildCard("Analyst Task", analystReports, "Analyst"),
+                  ],
+                ),
+              ),
+            ),
     );
   }
 }
