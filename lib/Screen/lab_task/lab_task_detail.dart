@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../helper/api.dart';
 
 class LabTaskDetailScreen extends StatefulWidget {
   final String role;
-  const LabTaskDetailScreen({super.key, required this.role});
+  final int reportId;
+  const LabTaskDetailScreen({super.key, required this.role, required this.reportId});
 
   @override
   State<LabTaskDetailScreen> createState() => _LabTaskDetailScreenState();
@@ -13,17 +15,92 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
   final TextEditingController samplingDate = TextEditingController();
   final TextEditingController analysisDate = TextEditingController();
 
-  List<Map<String, String>> rows = [
-    {
-      "bahan": "",
-      "jenis": "",
-      "metode": "",
-      "standar": "",
-      "deskripsi": "",
-      "hasil": "",
-      "unit": "",
+  bool loading = false;
+  List<Map<String, dynamic>> rows = [];
+
+  List<LookupItem> methods = [];
+  List<LookupItem> standards = [];
+  List<LookupItem> units = [];
+  List<LookupItem> testTypes = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _initData();
+  }
+
+  Future<void> _initData() async {
+    setState(() => loading = true);
+    try {
+      // Ambil lookup dari backend
+      methods = await LookupApi().getMethods();
+      standards = await LookupApi().getStandards();
+      units = await LookupApi().getUnits();
+      testTypes = await LookupApi().getTestTypes();
+    } catch (e) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text("❌ Gagal load lookup: $e")));
+    } finally {
+      setState(() => loading = false);
     }
-  ];
+
+    await _fetchReportDetails();
+  }
+
+  Future<void> _fetchReportDetails() async {
+    try {
+      setState(() => loading = true);
+
+      final report = await ReportApi().detail(widget.reportId);
+      if (report != null) {
+        samplingDate.text = report.raw?['sampling_date'] ?? '';
+        analysisDate.text = report.raw?['analysis_date'] ?? '';
+      }
+
+      final tests = await TestApi().getByReport(widget.reportId);
+      if (tests.isNotEmpty) {
+        rows = tests
+            .map((t) => {
+                  "id": t.id,
+                  "bahan": t.bahanPengujian ?? '',
+                  "jenis": t.testTypeId != null
+                      ? testTypes.firstWhere(
+                              (e) => e.id == t.testTypeId,
+                              orElse: () => LookupItem(id: 0, name: ''))
+                          .name
+                      : '',
+                  "metode": t.methodId != null
+                      ? methods.firstWhere(
+                              (e) => e.id == t.methodId,
+                              orElse: () => LookupItem(id: 0, name: ''))
+                          .name
+                      : '',
+                  "standar": t.standardId != null
+                      ? standards.firstWhere(
+                              (e) => e.id == t.standardId,
+                              orElse: () => LookupItem(id: 0, name: ''))
+                          .name
+                      : '',
+                  "deskripsi": t.description ?? '',
+                  "hasil": t.result ?? '',
+                  "unit": t.unitId != null
+                      ? units.firstWhere(
+                              (e) => e.id == t.unitId,
+                              orElse: () => LookupItem(id: 0, name: ''))
+                          .name
+                      : '',
+                })
+            .toList();
+      }
+
+      if (rows.isEmpty) addRow();
+    } catch (e) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text("❌ Gagal load data: $e")));
+    } finally {
+      setState(() => loading = false);
+    }
+  }
 
   void addRow() {
     setState(() {
@@ -45,25 +122,12 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
       initialDate: DateTime.now(),
       firstDate: DateTime(2020),
       lastDate: DateTime(2030),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: Colors.teal,
-              onPrimary: Colors.white,
-              onSurface: Colors.black,
-            ),
-          ),
-          child: child!,
-        );
-      },
     );
-    if (picked != null) {
-      controller.text = DateFormat('dd/MM/yyyy').format(picked);
-    }
+    if (picked != null) controller.text = DateFormat('yyyy-MM-dd').format(picked);
   }
 
-  Widget _buildTextField(String label, Function(String) onChanged, {TextEditingController? controller, bool readOnly = false, VoidCallback? onTap}) {
+  Widget _buildTextField(String label, Function(String) onChanged,
+      {TextEditingController? controller, bool readOnly = false, VoidCallback? onTap}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: TextField(
@@ -75,11 +139,87 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
           filled: true,
           fillColor: Colors.white,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         ),
         onChanged: onChanged,
       ),
     );
+  }
+
+  Future<void> _saveData() async {
+    try {
+      if (samplingDate.text.isEmpty || analysisDate.text.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("⚠️ Harap isi tanggal sampling & analisis")));
+        return;
+      }
+
+      setState(() => loading = true);
+
+      await ReportApi().update(widget.reportId, {
+        "sampling_date": samplingDate.text,
+        "analysis_date": analysisDate.text,
+      });
+
+      for (var row in rows) {
+        if ((row["bahan"] ?? '').isEmpty) continue;
+
+        // Cari ID dari lookup
+        final jenisId = testTypes.firstWhere(
+            (e) => e.name == row["jenis"], orElse: () => LookupItem(id: 0, name: '')).id;
+        final metodeId = methods.firstWhere(
+            (e) => e.name == row["metode"], orElse: () => LookupItem(id: 0, name: '')).id;
+        final standarId = standards.firstWhere(
+            (e) => e.name == row["standar"], orElse: () => LookupItem(id: 0, name: '')).id;
+        final unitId = units.firstWhere(
+            (e) => e.name == row["unit"], orElse: () => LookupItem(id: 0, name: '')).id;
+
+        if (row["id"] != null) {
+          await TestApi().update(row["id"], {
+            "report_id": widget.reportId,
+            "bahan_pengujian": row["bahan"],
+            "test_type_id": jenisId != 0 ? jenisId : null,
+            "method_id": metodeId != 0 ? metodeId : null,
+            "standard_id": standarId != 0 ? standarId : null,
+            "description": row["deskripsi"],
+            "result": row["hasil"],
+            "unit_id": unitId != 0 ? unitId : null,
+          });
+        } else {
+          await TestApi().create({
+            "report_id": widget.reportId,
+            "bahan_pengujian": row["bahan"],
+            "test_type_id": jenisId != 0 ? jenisId : null,
+            "method_id": metodeId != 0 ? metodeId : null,
+            "standard_id": standarId != 0 ? standarId : null,
+            "description": row["deskripsi"],
+            "result": row["hasil"],
+            "unit_id": unitId != 0 ? unitId : null,
+          });
+        }
+      }
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text("✅ Data berhasil disimpan")));
+    } catch (e) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text("❌ Gagal simpan data: $e")));
+    } finally {
+      setState(() => loading = false);
+    }
+  }
+
+  Future<void> _finalizeReport() async {
+    try {
+      setState(() => loading = true);
+      await ReportApi().update(widget.reportId, {"status_id": 3});
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text("🚀 Laporan berhasil difinalisasi")));
+    } catch (e) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text("❌ Gagal finalisasi: $e")));
+    } finally {
+      setState(() => loading = false);
+    }
   }
 
   @override
@@ -87,159 +227,160 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
     return Scaffold(
       backgroundColor: const Color(0xfff2f6f9),
       appBar: AppBar(
-        title: Text(
-          "Process Report #027/AR/TEC-LAB/X/2025 - ${widget.role}",
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
+        title: Text("Process Report #${widget.reportId} - ${widget.role}"),
         backgroundColor: Colors.teal[600],
         centerTitle: true,
-        elevation: 3,
-        shadowColor: Colors.black26,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Sampling Section
-            const Text(
-              "🧪 Sampling Section",
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.teal),
-            ),
-            const SizedBox(height: 8),
-            _buildTextField(
-              "Tanggal Sampling",
-              (v) {},
-              controller: samplingDate,
-              readOnly: true,
-              onTap: () => _selectDate(context, samplingDate),
-            ),
-
-            const SizedBox(height: 20),
-            const Text(
-              "🔬 Analysis Section",
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.teal),
-            ),
-            const SizedBox(height: 8),
-            _buildTextField(
-              "Tanggal Analisis",
-              (v) {},
-              controller: analysisDate,
-              readOnly: true,
-              onTap: () => _selectDate(context, analysisDate),
-            ),
-
-            const SizedBox(height: 20),
-            const Text(
-              "📋 Data Hasil Analisis",
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.teal),
-            ),
-            const SizedBox(height: 8),
-
-            // Dynamic Table Inputs
-            Column(
-              children: [
-                for (int i = 0; i < rows.length; i++)
-                  Card(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    elevation: 3,
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            "Sample #${i + 1}",
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                          ),
-                          const SizedBox(height: 8),
-                          _buildTextField("Bahan", (val) => rows[i]["bahan"] = val),
-                          DropdownButtonFormField<String>(
-                            decoration: InputDecoration(
-                              labelText: "Jenis",
-                              filled: true,
-                              fillColor: Colors.white,
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text("🧪 Sampling Section",
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.teal)),
+                  _buildTextField(
+                    "Tanggal Sampling",
+                    (v) {},
+                    controller: samplingDate,
+                    readOnly: true,
+                    onTap: () => _selectDate(context, samplingDate),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text("🔬 Analysis Section",
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.teal)),
+                  _buildTextField(
+                    "Tanggal Analisis",
+                    (v) {},
+                    controller: analysisDate,
+                    readOnly: true,
+                    onTap: () => _selectDate(context, analysisDate),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text("📋 Data Hasil Analisis",
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.teal)),
+                  const SizedBox(height: 8),
+                  Column(
+                    children: [
+                      for (int i = 0; i < rows.length; i++)
+                        Card(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          elevation: 3,
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text("Sample #${i + 1}",
+                                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                                const SizedBox(height: 8),
+                                _buildTextField("Bahan", (val) => rows[i]["bahan"] = val),
+                                DropdownButtonFormField<String>(
+                                  decoration: InputDecoration(
+                                    labelText: "Jenis",
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12)),
+                                  ),
+                                  value: rows[i]["jenis"] != "" ? rows[i]["jenis"] : null,
+                                  items: testTypes
+                                      .map((e) =>
+                                          DropdownMenuItem(value: e.name, child: Text(e.name)))
+                                      .toList(),
+                                  onChanged: (val) => rows[i]["jenis"] = val ?? "",
+                                ),
+                                DropdownButtonFormField<String>(
+                                  decoration: InputDecoration(
+                                    labelText: "Metode",
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12)),
+                                  ),
+                                  value: rows[i]["metode"] != "" ? rows[i]["metode"] : null,
+                                  items: methods
+                                      .map((e) =>
+                                          DropdownMenuItem(value: e.name, child: Text(e.name)))
+                                      .toList(),
+                                  onChanged: (val) => rows[i]["metode"] = val ?? "",
+                                ),
+                                DropdownButtonFormField<String>(
+                                  decoration: InputDecoration(
+                                    labelText: "Standar",
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12)),
+                                  ),
+                                  value: rows[i]["standar"] != "" ? rows[i]["standar"] : null,
+                                  items: standards
+                                      .map((e) =>
+                                          DropdownMenuItem(value: e.name, child: Text(e.name)))
+                                      .toList(),
+                                  onChanged: (val) => rows[i]["standar"] = val ?? "",
+                                ),
+                                _buildTextField("Deskripsi", (val) => rows[i]["deskripsi"] = val),
+                                _buildTextField("Hasil", (val) => rows[i]["hasil"] = val),
+                                DropdownButtonFormField<String>(
+                                  decoration: InputDecoration(
+                                    labelText: "Unit",
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12)),
+                                  ),
+                                  value: rows[i]["unit"] != "" ? rows[i]["unit"] : null,
+                                  items: units
+                                      .map((e) =>
+                                          DropdownMenuItem(value: e.name, child: Text(e.name)))
+                                      .toList(),
+                                  onChanged: (val) => rows[i]["unit"] = val ?? "",
+                                ),
+                              ],
                             ),
-                            items: const [
-                              DropdownMenuItem(value: "padat", child: Text("Padat")),
-                              DropdownMenuItem(value: "cair", child: Text("Cair")),
-                            ],
-                            onChanged: (val) => rows[i]["jenis"] = val ?? "",
                           ),
-                          const SizedBox(height: 10),
-                          _buildTextField("Metode", (val) => rows[i]["metode"] = val),
-                          _buildTextField("Standar", (val) => rows[i]["standar"] = val),
-                          _buildTextField("Deskripsi", (val) => rows[i]["deskripsi"] = val),
-                          _buildTextField("Hasil", (val) => rows[i]["hasil"] = val),
-                          _buildTextField("Unit", (val) => rows[i]["unit"] = val),
-                        ],
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: addRow,
+                        icon: const Icon(Icons.add, color: Colors.teal),
+                        label: const Text("Tambah Baris", style: TextStyle(color: Colors.teal)),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Colors.teal),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: addRow,
-                  icon: const Icon(Icons.add, color: Colors.teal),
-                  label: const Text("Tambah Baris", style: TextStyle(color: Colors.teal)),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Colors.teal),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  const SizedBox(height: 28),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      ElevatedButton.icon(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.arrow_back),
+                        label: const Text("Kembali"),
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.grey[500]),
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: _saveData,
+                        icon: const Icon(Icons.save),
+                        label: const Text("Simpan"),
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.teal),
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: _finalizeReport,
+                        icon: const Icon(Icons.verified),
+                        label: const Text("Finalisasi"),
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.purple[600]),
+                      ),
+                    ],
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-
-            const SizedBox(height: 28),
-            // Action Buttons
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                ElevatedButton.icon(
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.arrow_back),
-                  label: const Text("Kembali"),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.grey[500],
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-                ElevatedButton.icon(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text("✅ Data disimpan (dummy)")),
-                    );
-                  },
-                  icon: const Icon(Icons.save),
-                  label: const Text("Simpan"),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.teal,
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-                ElevatedButton.icon(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text("🚀 Laporan difinalisasi (dummy)")),
-                    );
-                  },
-                  icon: const Icon(Icons.verified),
-                  label: const Text("Finalisasi"),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.purple[600],
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
     );
   }
 }

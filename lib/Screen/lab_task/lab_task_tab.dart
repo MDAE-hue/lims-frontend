@@ -219,7 +219,7 @@ class _LabTaskTabState extends State<LabTaskTab> {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => LabTaskDetailScreen(role: role),
+                          builder: (_) => LabTaskDetailScreen(reportId:r.id,role: role),
                         ),
                       );
                     },

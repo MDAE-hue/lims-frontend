@@ -107,18 +107,36 @@ class Report {
 class TestDetail {
   int? id;
   int? reportId;
+  String? bahanPengujian;
+  int? testTypeId;
+  int? methodId;
+  int? standardId;
   String? result;
   String? description;
+  int? unitId;
 
-  TestDetail({this.id, this.reportId, this.result, this.description});
-
-  factory TestDetail.fromJson(Map<String, dynamic> json) => TestDetail(
-    id: json['id'],
-    reportId: json['report_id'],
-    result: json['result'],
-    description: json['description'],
-  );
+  TestDetail.fromJson(Map<String, dynamic> json)
+      : id = json['id'],
+        reportId = json['report_id'],
+        bahanPengujian = json['bahan_pengujian'],
+        testTypeId = json['test_type_id'],
+        methodId = json['method_id'],
+        standardId = json['standard_id'],
+        result = json['result'],
+        description = json['description'],
+        unitId = json['unit_id'];
 }
+
+class LookupItem {
+  int id;
+  String name;
+
+  LookupItem({required this.id, required this.name});
+
+  factory LookupItem.fromJson(Map<String, dynamic> json) =>
+      LookupItem(id: json['id'], name: json['name']);
+}
+
 
 // -------------------- Config --------------------
 // const String BASE_URL = "http://127.0.0.1:8000/api";
@@ -367,13 +385,15 @@ class ReportStatusApi {
 }
 
 // -------------------- Test API --------------------
+// -------------------- Test API --------------------
 class TestApi {
   Future<List<TestDetail>> getByReport(int reportId) async {
     final data = await _apiFetchMap(
       "/laboratory/reports/$reportId/test-details",
     );
-    if (data['data'] is List)
+    if (data['data'] is List) {
       return (data['data'] as List).map((e) => TestDetail.fromJson(e)).toList();
+    }
     return [];
   }
 
@@ -394,7 +414,52 @@ class TestApi {
     );
     return TestDetail.fromJson(data);
   }
+
 }
+
+// -------------------- Lookup API --------------------
+class LookupApi {
+  Future<List<LookupItem>> getMethods() async {
+    final data = await _apiFetchMap("/methods");
+    if (data['data'] is List) {
+      return (data['data'] as List)
+          .map((e) => LookupItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+    }
+    return [];
+  }
+
+  Future<List<LookupItem>> getStandards() async {
+    final data = await _apiFetchMap("/standards");
+    if (data['data'] is List) {
+      return (data['data'] as List)
+          .map((e) => LookupItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+    }
+    return [];
+  }
+
+  Future<List<LookupItem>> getUnits() async {
+    final data = await _apiFetchMap("/units");
+    if (data['data'] is List) {
+      return (data['data'] as List)
+          .map((e) => LookupItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+    }
+    return [];
+  }
+
+  Future<List<LookupItem>> getTestTypes() async {
+    final data = await _apiFetchMap("/test-types");
+    if (data['data'] is List) {
+      return (data['data'] as List)
+          .map((e) => LookupItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+    }
+    return [];
+  }
+}
+
 
 // ------------------ DEPARTMENT API ------------------
 class DepartmentApi {
