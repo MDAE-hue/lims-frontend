@@ -24,40 +24,41 @@ class _LabTaskTabState extends State<LabTaskTab> {
   }
 
   Future<void> _fetchReports() async {
-    setState(() => loading = true);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final currentUserName = prefs.getString('name');
+  setState(() => loading = true);
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final currentUserName = prefs.getString('name');
 
-      debugPrint("prefs keys: ${prefs.getKeys()}");
-      debugPrint("currentUserName: $currentUserName");
+    debugPrint("prefs keys: ${prefs.getKeys()}");
+    debugPrint("currentUserName: $currentUserName");
 
-      if (currentUserName == null) {
-        debugPrint("User name tidak ditemukan");
-        return;
-      }
+    final allReports = await API.reports.list();
 
-      final allReports = await API.reports.list();
+    // Reset list
+    samplerReports = [];
+    analystReports = [];
 
-      // Reset list
-      samplerReports = [];
-      analystReports = [];
-
+    if (widget.roleId == 4) {
+      // ✅ Jika admin, tampilkan semua report
+      samplerReports = List.from(allReports);
+      analystReports = List.from(allReports);
+    } else {
+      // ✅ Jika bukan admin, tampilkan hanya report yang berkaitan dengan user
       for (var report in allReports) {
-        // User terlibat di report ini sebagai sampler atau analyst
         if (report.samplerName == currentUserName ||
             report.analystName == currentUserName) {
-          // Tambahkan report ke kedua list
           samplerReports.add(report);
           analystReports.add(report);
         }
       }
-    } catch (e) {
-      debugPrint("Error fetch reports: $e");
-    } finally {
-      setState(() => loading = false);
     }
+  } catch (e) {
+    debugPrint("Error fetch reports: $e");
+  } finally {
+    setState(() => loading = false);
   }
+}
+
 
   Color _getStatusColor(String status) {
     switch (status.toLowerCase()) {
