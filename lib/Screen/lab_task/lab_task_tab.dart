@@ -39,10 +39,16 @@ class _LabTaskTabState extends State<LabTaskTab> {
     analystReports = [];
 
     if (widget.roleId == 4) {
-      // ✅ Jika admin, tampilkan semua report
-      samplerReports = List.from(allReports);
-      analystReports = List.from(allReports);
-    } else {
+  // ✅ Jika admin, hanya tampilkan report yang sudah punya sampler dan analyst
+  final filteredReports = allReports.where((r) =>
+      (r.samplerName != '-' && r.samplerName.trim().isNotEmpty) &&
+      (r.analystName != '-' && r.analystName.trim().isNotEmpty)
+  ).toList();
+
+  samplerReports = filteredReports;
+  analystReports = filteredReports;
+}
+ else {
       // ✅ Jika bukan admin, tampilkan hanya report yang berkaitan dengan user
       for (var report in allReports) {
         if (report.samplerName == currentUserName ||
@@ -233,7 +239,7 @@ class _LabTaskTabState extends State<LabTaskTab> {
       appBar: AppBar(
         title: const Text('Lab Task'),
         centerTitle: true,
-        backgroundColor: Colors.blue.shade700,
+        backgroundColor: const Color.fromARGB(243, 71, 210, 25),
       ),
       body: loading
           ? const Center(child: CircularProgressIndicator())

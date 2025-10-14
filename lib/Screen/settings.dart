@@ -22,6 +22,7 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        centerTitle: true,
         title: const Text("Settings"),
         backgroundColor: Colors.amber,
         foregroundColor: Colors.black,
