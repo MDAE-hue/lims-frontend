@@ -53,6 +53,26 @@ class _ReportScreenState extends State<ReportScreen> {
     }
   }
 
+  Future<void> updateReportStatus(int reportId, int statusId) async {
+  try {
+    // Kirim request update ke backend
+    await API.reports.update(reportId, {"status_id": statusId});
+
+    // Refresh data setelah berhasil
+    await fetchReports();
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Status report berhasil diperbarui")),
+    );
+  } catch (e) {
+    print("Gagal update status report: $e");
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Gagal memperbarui status report")),
+    );
+  }
+}
+
+
   Widget reportCard(Report report) {
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
@@ -77,22 +97,57 @@ class _ReportScreenState extends State<ReportScreen> {
                 const SizedBox(height: 8),
                 // tombol hanya muncul jika status requested dan role Admin/Superintendent
                 if (report.statusName.toLowerCase() == 'requested' &&
-                    (hasRole('Admin') || hasRole('Superintendent')))
-                  Row(
-                    children: [
-                      ElevatedButton(
-                        onPressed: () => print('Reject ${report.noReport}'),
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-                        child: const Text('Reject'),
-                      ),
-                      const SizedBox(width: 8),
-                      ElevatedButton(
-                        onPressed: () => print('Review ${report.noReport}'),
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-                        child: const Text('Review'),
-                      ),
-                    ],
-                  ),
+    (hasRole('Admin') || hasRole('Superintendent')))
+  Row(
+    children: [
+      // 🔴 Tombol Reject (dengan konfirmasi)
+      ElevatedButton(
+        onPressed: () async {
+          final confirm = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Konfirmasi Penolakan'),
+              content: const Text('Apakah Anda yakin ingin menolak report ini?'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Batal'),
+                ),
+                ElevatedButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                  child: const Text('Ya, Tolak'),
+                ),
+              ],
+            ),
+          );
+
+          if (confirm == true) {
+            await updateReportStatus(report.id, 7); // ID status "Rejected"
+          }
+        },
+        style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+        child: const Text('Reject'),
+      ),
+
+      const SizedBox(width: 8),
+
+      // 🟢 Tombol Review (sementara diarahkan ke screen lain)
+      ElevatedButton(
+        onPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const Placeholder(), // <-- nanti ganti ke screen kamu
+            ),
+          );
+        },
+        style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+        child: const Text('Review'),
+      ),
+    ],
+  ),
+
               ],
             ),
           ),
