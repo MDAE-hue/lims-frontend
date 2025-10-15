@@ -32,7 +32,6 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
   Future<void> _initData() async {
     setState(() => loading = true);
     try {
-      // Ambil lookup dari backend
       methods = await LookupApi().getMethods();
       standards = await LookupApi().getStandards();
       units = await LookupApi().getUnits();
@@ -59,38 +58,34 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
 
       final tests = await TestApi().getByReport(widget.reportId);
       if (tests.isNotEmpty) {
-        rows = tests
-            .map((t) => {
-                  "id": t.id,
-                  "bahan": t.bahanPengujian ?? '',
-                  "jenis": t.testTypeId != null
-                      ? testTypes.firstWhere(
-                              (e) => e.id == t.testTypeId,
-                              orElse: () => LookupItem(id: 0, name: ''))
-                          .name
-                      : '',
-                  "metode": t.methodId != null
-                      ? methods.firstWhere(
-                              (e) => e.id == t.methodId,
-                              orElse: () => LookupItem(id: 0, name: ''))
-                          .name
-                      : '',
-                  "standar": t.standardId != null
-                      ? standards.firstWhere(
-                              (e) => e.id == t.standardId,
-                              orElse: () => LookupItem(id: 0, name: ''))
-                          .name
-                      : '',
-                  "deskripsi": t.description ?? '',
-                  "hasil": t.result ?? '',
-                  "unit": t.unitId != null
-                      ? units.firstWhere(
-                              (e) => e.id == t.unitId,
-                              orElse: () => LookupItem(id: 0, name: ''))
-                          .name
-                      : '',
-                })
-            .toList();
+        rows = tests.map((t) {
+          return {
+            "id": t.id,
+            "bahan": t.bahanPengujian ?? '',
+            "jenis": testTypes
+                    .firstWhere((e) => e.id == t.testTypeId,
+                        orElse: () => LookupItem(id: 0, name: ''))
+                    .name ??
+                '',
+            "metode": methods
+                    .firstWhere((e) => e.id == t.methodId,
+                        orElse: () => LookupItem(id: 0, name: ''))
+                    .name ??
+                '',
+            "standar": standards
+                    .firstWhere((e) => e.id == t.standardId,
+                        orElse: () => LookupItem(id: 0, name: ''))
+                    .name ??
+                '',
+            "deskripsi": t.description ?? '',
+            "hasil": t.result ?? '',
+            "unit": units
+                    .firstWhere((e) => e.id == t.unitId,
+                        orElse: () => LookupItem(id: 0, name: ''))
+                    .name ??
+                '',
+          };
+        }).toList();
       }
 
       if (rows.isEmpty) addRow();
@@ -116,20 +111,25 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
     });
   }
 
-  Future<void> _selectDate(BuildContext context, TextEditingController controller) async {
+  Future<void> _selectDate(
+      BuildContext context, TextEditingController controller) async {
     final picked = await showDatePicker(
       context: context,
       initialDate: DateTime.now(),
       firstDate: DateTime(2020),
       lastDate: DateTime(2030),
     );
-    if (picked != null) controller.text = DateFormat('yyyy-MM-dd').format(picked);
+    if (picked != null) {
+      controller.text = DateFormat('yyyy-MM-dd').format(picked);
+    }
   }
 
   Widget _buildTextField(String label, Function(String) onChanged,
-      {TextEditingController? controller, bool readOnly = false, VoidCallback? onTap}) {
+      {TextEditingController? controller,
+      bool readOnly = false,
+      VoidCallback? onTap}) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: controller,
         readOnly: readOnly,
@@ -138,6 +138,7 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
           labelText: label,
           filled: true,
           fillColor: Colors.white,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         ),
         onChanged: onChanged,
@@ -148,8 +149,8 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
   Future<void> _saveData() async {
     try {
       if (samplingDate.text.isEmpty || analysisDate.text.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("⚠️ Harap isi tanggal sampling & analisis")));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text("⚠️ Harap isi tanggal sampling & analisis")));
         return;
       }
 
@@ -163,15 +164,22 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
       for (var row in rows) {
         if ((row["bahan"] ?? '').isEmpty) continue;
 
-        // Cari ID dari lookup
-        final jenisId = testTypes.firstWhere(
-            (e) => e.name == row["jenis"], orElse: () => LookupItem(id: 0, name: '')).id;
-        final metodeId = methods.firstWhere(
-            (e) => e.name == row["metode"], orElse: () => LookupItem(id: 0, name: '')).id;
-        final standarId = standards.firstWhere(
-            (e) => e.name == row["standar"], orElse: () => LookupItem(id: 0, name: '')).id;
-        final unitId = units.firstWhere(
-            (e) => e.name == row["unit"], orElse: () => LookupItem(id: 0, name: '')).id;
+        final jenisId = testTypes
+            .firstWhere((e) => e.name == row["jenis"],
+                orElse: () => LookupItem(id: 0, name: ''))
+            .id;
+        final metodeId = methods
+            .firstWhere((e) => e.name == row["metode"],
+                orElse: () => LookupItem(id: 0, name: ''))
+            .id;
+        final standarId = standards
+            .firstWhere((e) => e.name == row["standar"],
+                orElse: () => LookupItem(id: 0, name: ''))
+            .id;
+        final unitId = units
+            .firstWhere((e) => e.name == row["unit"],
+                orElse: () => LookupItem(id: 0, name: ''))
+            .id;
 
         if (row["id"] != null) {
           await TestApi().update(row["id"], {
@@ -212,8 +220,8 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
     try {
       setState(() => loading = true);
       await ReportApi().update(widget.reportId, {"status_id": 3});
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text("🚀 Laporan berhasil difinalisasi")));
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("🚀 Laporan berhasil difinalisasi")));
     } catch (e) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text("❌ Gagal finalisasi: $e")));
@@ -239,105 +247,151 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text("🧪 Sampling Section",
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.teal)),
-                  _buildTextField(
-                    "Tanggal Sampling",
-                    (v) {},
-                    controller: samplingDate,
-                    readOnly: true,
-                    onTap: () => _selectDate(context, samplingDate),
-                  ),
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.teal)),
+                  _buildTextField("Tanggal Sampling", (v) {},
+                      controller: samplingDate,
+                      readOnly: true,
+                      onTap: () => _selectDate(context, samplingDate)),
                   const SizedBox(height: 20),
                   const Text("🔬 Analysis Section",
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.teal)),
-                  _buildTextField(
-                    "Tanggal Analisis",
-                    (v) {},
-                    controller: analysisDate,
-                    readOnly: true,
-                    onTap: () => _selectDate(context, analysisDate),
-                  ),
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.teal)),
+                  _buildTextField("Tanggal Analisis", (v) {},
+                      controller: analysisDate,
+                      readOnly: true,
+                      onTap: () => _selectDate(context, analysisDate)),
                   const SizedBox(height: 20),
                   const Text("📋 Data Hasil Analisis",
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.teal)),
-                  const SizedBox(height: 8),
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.teal)),
+                  const SizedBox(height: 10),
                   Column(
                     children: [
                       for (int i = 0; i < rows.length; i++)
                         Card(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          margin: const EdgeInsets.only(bottom: 16),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16)),
                           elevation: 3,
                           child: Padding(
-                            padding: const EdgeInsets.all(14),
+                            padding: const EdgeInsets.all(16),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text("Sample #${i + 1}",
-                                    style: const TextStyle(fontWeight: FontWeight.bold)),
-                                const SizedBox(height: 8),
-                                _buildTextField("Bahan", (val) => rows[i]["bahan"] = val),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold)),
+                                const SizedBox(height: 12),
+                                _buildTextField("Bahan",
+                                    (val) => rows[i]["bahan"] = val,
+                                    controller: TextEditingController(
+                                        text: rows[i]["bahan"])),
+                                const SizedBox(height: 12),
                                 DropdownButtonFormField<String>(
                                   decoration: InputDecoration(
                                     labelText: "Jenis",
                                     filled: true,
                                     fillColor: Colors.white,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 14),
                                     border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12)),
+                                        borderRadius:
+                                            BorderRadius.circular(12)),
                                   ),
-                                  value: rows[i]["jenis"] != "" ? rows[i]["jenis"] : null,
+                                  value: rows[i]["jenis"].isNotEmpty
+                                      ? rows[i]["jenis"]
+                                      : null,
                                   items: testTypes
-                                      .map((e) =>
-                                          DropdownMenuItem(value: e.name, child: Text(e.name)))
+                                      .map((e) => DropdownMenuItem(
+                                          value: e.name, child: Text(e.name)))
                                       .toList(),
-                                  onChanged: (val) => rows[i]["jenis"] = val ?? "",
+                                  onChanged: (val) =>
+                                      rows[i]["jenis"] = val ?? "",
                                 ),
+                                const SizedBox(height: 12),
                                 DropdownButtonFormField<String>(
                                   decoration: InputDecoration(
                                     labelText: "Metode",
                                     filled: true,
                                     fillColor: Colors.white,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 14),
                                     border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12)),
+                                        borderRadius:
+                                            BorderRadius.circular(12)),
                                   ),
-                                  value: rows[i]["metode"] != "" ? rows[i]["metode"] : null,
+                                  value: rows[i]["metode"].isNotEmpty
+                                      ? rows[i]["metode"]
+                                      : null,
                                   items: methods
-                                      .map((e) =>
-                                          DropdownMenuItem(value: e.name, child: Text(e.name)))
+                                      .map((e) => DropdownMenuItem(
+                                          value: e.name, child: Text(e.name)))
                                       .toList(),
-                                  onChanged: (val) => rows[i]["metode"] = val ?? "",
+                                  onChanged: (val) =>
+                                      rows[i]["metode"] = val ?? "",
                                 ),
+                                const SizedBox(height: 12),
                                 DropdownButtonFormField<String>(
                                   decoration: InputDecoration(
                                     labelText: "Standar",
                                     filled: true,
                                     fillColor: Colors.white,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 14),
                                     border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12)),
+                                        borderRadius:
+                                            BorderRadius.circular(12)),
                                   ),
-                                  value: rows[i]["standar"] != "" ? rows[i]["standar"] : null,
+                                  value: rows[i]["standar"].isNotEmpty
+                                      ? rows[i]["standar"]
+                                      : null,
                                   items: standards
-                                      .map((e) =>
-                                          DropdownMenuItem(value: e.name, child: Text(e.name)))
+                                      .map((e) => DropdownMenuItem(
+                                          value: e.name, child: Text(e.name)))
                                       .toList(),
-                                  onChanged: (val) => rows[i]["standar"] = val ?? "",
+                                  onChanged: (val) =>
+                                      rows[i]["standar"] = val ?? "",
                                 ),
-                                _buildTextField("Deskripsi", (val) => rows[i]["deskripsi"] = val),
-                                _buildTextField("Hasil", (val) => rows[i]["hasil"] = val),
+                                const SizedBox(height: 12),
+                                _buildTextField(
+                                    "Deskripsi",
+                                    (val) => rows[i]["deskripsi"] = val,
+                                    controller: TextEditingController(
+                                        text: rows[i]["deskripsi"])),
+                                const SizedBox(height: 12),
+                                _buildTextField(
+                                    "Hasil",
+                                    (val) => rows[i]["hasil"] = val,
+                                    controller: TextEditingController(
+                                        text: rows[i]["hasil"])),
+                                const SizedBox(height: 12),
                                 DropdownButtonFormField<String>(
                                   decoration: InputDecoration(
                                     labelText: "Unit",
                                     filled: true,
                                     fillColor: Colors.white,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 14),
                                     border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12)),
+                                        borderRadius:
+                                            BorderRadius.circular(12)),
                                   ),
-                                  value: rows[i]["unit"] != "" ? rows[i]["unit"] : null,
+                                  value: rows[i]["unit"].isNotEmpty
+                                      ? rows[i]["unit"]
+                                      : null,
                                   items: units
-                                      .map((e) =>
-                                          DropdownMenuItem(value: e.name, child: Text(e.name)))
+                                      .map((e) => DropdownMenuItem(
+                                          value: e.name, child: Text(e.name)))
                                       .toList(),
-                                  onChanged: (val) => rows[i]["unit"] = val ?? "",
+                                  onChanged: (val) =>
+                                      rows[i]["unit"] = val ?? "",
                                 ),
                               ],
                             ),
@@ -346,15 +400,17 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
                       OutlinedButton.icon(
                         onPressed: addRow,
                         icon: const Icon(Icons.add, color: Colors.teal),
-                        label: const Text("Tambah Baris", style: TextStyle(color: Colors.teal)),
+                        label: const Text("Tambah Baris",
+                            style: TextStyle(color: Colors.teal)),
                         style: OutlinedButton.styleFrom(
                           side: const BorderSide(color: Colors.teal),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 30),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
@@ -362,19 +418,22 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
                         onPressed: () => Navigator.pop(context),
                         icon: const Icon(Icons.arrow_back),
                         label: const Text("Kembali"),
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.grey[500]),
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.grey[500]),
                       ),
                       ElevatedButton.icon(
                         onPressed: _saveData,
                         icon: const Icon(Icons.save),
                         label: const Text("Simpan"),
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.teal),
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.teal),
                       ),
                       ElevatedButton.icon(
                         onPressed: _finalizeReport,
                         icon: const Icon(Icons.verified),
                         label: const Text("Finalisasi"),
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.purple[600]),
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.purple[600]),
                       ),
                     ],
                   ),
