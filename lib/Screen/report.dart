@@ -188,7 +188,9 @@ class _ReportScreenState extends State<ReportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    
     return Scaffold(
+      
       appBar: AppBar(title: const Text("Daftar Report")),
       body: loading
           ? const Center(child: CircularProgressIndicator())

@@ -4,6 +4,7 @@ import 'lab_task/lab_task_tab.dart';
 import 'user.dart';
 import './report.dart';
 import 'settings.dart';
+import 'dashboard.dart';
 
 class TabsScreen extends StatefulWidget {
   final int roleId; // 1: Sampler, 2: Analyst, 3: Superintendent, 4: Admin, 5: User, 6: Manager
@@ -135,7 +136,8 @@ class DashboardTab extends StatelessWidget {
   const DashboardTab({super.key});
   @override
   Widget build(BuildContext context) {
-    return const Center(child: Text('Dashboard Tab'));
+    // Panggil DashboardScreen asli
+    return DashboardScreen();
   }
 }
 
