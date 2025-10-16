@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../helper/api.dart';
 import './tambahreport.dart';
+import './detailreport.dart';
+import './reviewreport.dart'; // pastikan ini import benar
 
 class ReportScreen extends StatefulWidget {
   const ReportScreen({super.key});
@@ -35,14 +37,14 @@ class _ReportScreenState extends State<ReportScreen> {
         userRoles = roles.map((e) => e.toString()).toList();
       }
     }
-    setState(() {}); // update UI setelah roles dimuat
+    setState(() {});
   }
 
   Future<void> fetchReports() async {
     setState(() => loading = true);
     try {
       final data = await API.reports.list();
-      setState(() => reports = data);
+      setState(() => reports = data.cast<Report>());
     } catch (e) {
       print("Gagal ambil data report: $e");
       ScaffoldMessenger.of(context).showSnackBar(
@@ -54,24 +56,19 @@ class _ReportScreenState extends State<ReportScreen> {
   }
 
   Future<void> updateReportStatus(int reportId, int statusId) async {
-  try {
-    // Kirim request update ke backend
-    await API.reports.update(reportId, {"status_id": statusId});
-
-    // Refresh data setelah berhasil
-    await fetchReports();
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Status report berhasil diperbarui")),
-    );
-  } catch (e) {
-    print("Gagal update status report: $e");
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Gagal memperbarui status report")),
-    );
+    try {
+      await API.reports.update(reportId, {"status_id": statusId});
+      await fetchReports();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Status report berhasil diperbarui")),
+      );
+    } catch (e) {
+      print("Gagal update status report: $e");
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Gagal memperbarui status report")),
+      );
+    }
   }
-}
-
 
   Widget reportCard(Report report) {
     return Card(
@@ -95,59 +92,71 @@ class _ReportScreenState extends State<ReportScreen> {
                 Text("Sampler: ${report.samplerName}"),
                 Text("Analyst: ${report.analystName}"),
                 const SizedBox(height: 8),
-                // tombol hanya muncul jika status requested dan role Admin/Superintendent
+
+                // tombol Reject & Review → hanya Admin/Superintendent & status requested
                 if (report.statusName.toLowerCase() == 'requested' &&
-    (hasRole('Admin') || hasRole('Superintendent')))
-  Row(
-    children: [
-      // 🔴 Tombol Reject (dengan konfirmasi)
-      ElevatedButton(
-        onPressed: () async {
-          final confirm = await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('Konfirmasi Penolakan'),
-              content: const Text('Apakah Anda yakin ingin menolak report ini?'),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Batal'),
-                ),
+                    (hasRole('Admin') || hasRole('Superintendent')))
+                  Row(
+                    children: [
+                      ElevatedButton(
+                        onPressed: () async {
+                          final confirm = await showDialog<bool>(
+                            context: context,
+                            builder: (context) => AlertDialog(
+                              title: const Text('Konfirmasi Penolakan'),
+                              content: const Text('Apakah Anda yakin ingin menolak report ini?'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(context, false),
+                                  child: const Text('Batal'),
+                                ),
+                                ElevatedButton(
+                                  onPressed: () => Navigator.pop(context, true),
+                                  style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                                  child: const Text('Ya, Tolak'),
+                                ),
+                              ],
+                            ),
+                          );
+
+                          if (confirm == true) {
+                            await updateReportStatus(report.id, 7);
+                          }
+                        },
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                        child: const Text('Reject'),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => ReportReviewScreen(report: report),
+                            ),
+                          );
+                        },
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+                        child: const Text('Review'),
+                      ),
+                    ],
+                  ),
+
+                const SizedBox(height: 8),
+
+                // tombol View → SELALU MUNCUL
                 ElevatedButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-                  child: const Text('Ya, Tolak'),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => ReportDetailScreen(reportId: report.id),
+                      ),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
+                  child: const Text('View'),
                 ),
-              ],
-            ),
-          );
-
-          if (confirm == true) {
-            await updateReportStatus(report.id, 7); // ID status "Rejected"
-          }
-        },
-        style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-        child: const Text('Reject'),
-      ),
-
-      const SizedBox(width: 8),
-
-      // 🟢 Tombol Review (sementara diarahkan ke screen lain)
-      ElevatedButton(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const Placeholder(), // <-- nanti ganti ke screen kamu
-            ),
-          );
-        },
-        style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-        child: const Text('Review'),
-      ),
-    ],
-  ),
-
               ],
             ),
           ),
@@ -188,9 +197,7 @@ class _ReportScreenState extends State<ReportScreen> {
 
   @override
   Widget build(BuildContext context) {
-    
     return Scaffold(
-      
       appBar: AppBar(title: const Text("Daftar Report")),
       body: loading
           ? const Center(child: CircularProgressIndicator())
@@ -210,7 +217,7 @@ class _ReportScreenState extends State<ReportScreen> {
             MaterialPageRoute(builder: (context) => const ReportAddScreen()),
           );
           if (result == true) {
-            fetchReports(); // refresh setelah tambah
+            fetchReports();
           }
         },
         child: const Icon(Icons.add),

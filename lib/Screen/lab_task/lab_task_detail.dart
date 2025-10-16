@@ -23,6 +23,8 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
   List<LookupItem> units = [];
   List<LookupItem> testTypes = [];
 
+  int _statusId = 2; // default in progress
+
   @override
   void initState() {
     super.initState();
@@ -54,6 +56,7 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
       if (report != null) {
         samplingDate.text = report.raw?['sampling_date'] ?? '';
         analysisDate.text = report.raw?['analysis_date'] ?? '';
+        _statusId = report.raw?['status_id'] ?? 2; // ambil status dari backend
       }
 
       final tests = await TestApi().getByReport(widget.reportId);
@@ -65,25 +68,21 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
             "jenis": testTypes
                     .firstWhere((e) => e.id == t.testTypeId,
                         orElse: () => LookupItem(id: 0, name: ''))
-                    .name ??
-                '',
+                    .name ?? '',
             "metode": methods
                     .firstWhere((e) => e.id == t.methodId,
                         orElse: () => LookupItem(id: 0, name: ''))
-                    .name ??
-                '',
+                    .name ?? '',
             "standar": standards
                     .firstWhere((e) => e.id == t.standardId,
                         orElse: () => LookupItem(id: 0, name: ''))
-                    .name ??
-                '',
+                    .name ?? '',
             "deskripsi": t.description ?? '',
             "hasil": t.result ?? '',
             "unit": units
                     .firstWhere((e) => e.id == t.unitId,
                         orElse: () => LookupItem(id: 0, name: ''))
-                    .name ??
-                '',
+                    .name ?? '',
           };
         }).toList();
       }
@@ -132,7 +131,7 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: controller,
-        readOnly: readOnly,
+        readOnly: readOnly || _statusId == 6,
         onTap: onTap,
         decoration: InputDecoration(
           labelText: label,
@@ -147,6 +146,7 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
   }
 
   Future<void> _saveData() async {
+    if (_statusId == 6) return; // tidak bisa save di revision/close
     try {
       if (samplingDate.text.isEmpty || analysisDate.text.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -216,19 +216,90 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
     }
   }
 
-  Future<void> _finalizeReport() async {
+  Future<void> _updateStatus(int statusId) async {
     try {
       setState(() => loading = true);
-      await ReportApi().update(widget.reportId, {"status_id": 3});
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("🚀 Laporan berhasil difinalisasi")));
+      await ReportApi().update(widget.reportId, {"status_id": statusId});
+      setState(() => _statusId = statusId);
+
+      String msg = "";
+      switch (statusId) {
+        case 5:
+          msg = "🚀 Laporan berhasil difinalisasi, status pending acknowledge";
+          break;
+        case 4:
+          msg = "⚠️ Laporan masuk status revisi";
+          break;
+        case 6:
+          msg = "✅ Laporan berhasil di-approve dan ditutup";
+          break;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+
+      if (statusId == 6) Navigator.pop(context, true);
     } catch (e) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text("❌ Gagal finalisasi: $e")));
+          .showSnackBar(SnackBar(content: Text("❌ Gagal update status: $e")));
     } finally {
       setState(() => loading = false);
     }
   }
+
+  Widget _buildActionButtons() {
+  final roleLower = widget.role.toLowerCase();
+
+  switch (_statusId) {
+    case 2: // in progress
+      return ElevatedButton.icon(
+        onPressed: () => _updateStatus(5),
+        icon: const Icon(Icons.verified),
+        label: const Text("Finalisasi"),
+        style: ElevatedButton.styleFrom(backgroundColor: Colors.purple[600]),
+      );
+
+    case 5: // pending review
+      // hanya tampil untuk role superintendant dan admin
+      if (roleLower == "Superintendant" || roleLower == "Admin") {
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            ElevatedButton.icon(
+              onPressed: () => _updateStatus(4),
+              icon: const Icon(Icons.edit),
+              label: const Text("Revisi"),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.orange,
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              ),
+            ),
+            ElevatedButton.icon(
+              onPressed: () => _updateStatus(6),
+              icon: const Icon(Icons.check_circle),
+              label: const Text("Approve"),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green,
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              ),
+            ),
+          ],
+        );
+      } else {
+        return const Text(
+          "Menunggu review oleh Superintendant/Admin",
+          style: TextStyle(color: Colors.grey),
+        );
+      }
+
+    case 4:
+      return const Text("Status: Revisi", style: TextStyle(color: Colors.orange));
+
+    case 6:
+      return const Text("Status: Close", style: TextStyle(color: Colors.green));
+
+    default:
+      return const SizedBox.shrink();
+  }
+}
 
   @override
   Widget build(BuildContext context) {
@@ -312,8 +383,9 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
                                       .map((e) => DropdownMenuItem(
                                           value: e.name, child: Text(e.name)))
                                       .toList(),
-                                  onChanged: (val) =>
-                                      rows[i]["jenis"] = val ?? "",
+                                  onChanged: _statusId == 6
+                                      ? null
+                                      : (val) => rows[i]["jenis"] = val ?? "",
                                 ),
                                 const SizedBox(height: 12),
                                 DropdownButtonFormField<String>(
@@ -334,8 +406,9 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
                                       .map((e) => DropdownMenuItem(
                                           value: e.name, child: Text(e.name)))
                                       .toList(),
-                                  onChanged: (val) =>
-                                      rows[i]["metode"] = val ?? "",
+                                  onChanged: _statusId == 6
+                                      ? null
+                                      : (val) => rows[i]["metode"] = val ?? "",
                                 ),
                                 const SizedBox(height: 12),
                                 DropdownButtonFormField<String>(
@@ -356,8 +429,9 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
                                       .map((e) => DropdownMenuItem(
                                           value: e.name, child: Text(e.name)))
                                       .toList(),
-                                  onChanged: (val) =>
-                                      rows[i]["standar"] = val ?? "",
+                                  onChanged: _statusId == 6
+                                      ? null
+                                      : (val) => rows[i]["standar"] = val ?? "",
                                 ),
                                 const SizedBox(height: 12),
                                 _buildTextField(
@@ -390,53 +464,49 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
                                       .map((e) => DropdownMenuItem(
                                           value: e.name, child: Text(e.name)))
                                       .toList(),
-                                  onChanged: (val) =>
-                                      rows[i]["unit"] = val ?? "",
+                                  onChanged: _statusId == 6
+                                      ? null
+                                      : (val) => rows[i]["unit"] = val ?? "",
                                 ),
                               ],
                             ),
                           ),
                         ),
-                      OutlinedButton.icon(
-                        onPressed: addRow,
-                        icon: const Icon(Icons.add, color: Colors.teal),
-                        label: const Text("Tambah Baris",
-                            style: TextStyle(color: Colors.teal)),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: Colors.teal),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
+                      if (_statusId != 6)
+                        OutlinedButton.icon(
+                          onPressed: addRow,
+                          icon: const Icon(Icons.add, color: Colors.teal),
+                          label: const Text("Tambah Baris",
+                              style: TextStyle(color: Colors.teal)),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: Colors.teal),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                          ),
                         ),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 30),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      ElevatedButton.icon(
-                        onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.arrow_back),
-                        label: const Text("Kembali"),
-                        style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.grey[500]),
-                      ),
-                      ElevatedButton.icon(
-                        onPressed: _saveData,
-                        icon: const Icon(Icons.save),
-                        label: const Text("Simpan"),
-                        style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.teal),
-                      ),
-                      ElevatedButton.icon(
-                        onPressed: _finalizeReport,
-                        icon: const Icon(Icons.verified),
-                        label: const Text("Finalisasi"),
-                        style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.purple[600]),
-                      ),
-                    ],
-                  ),
+                  Center(
+  child: Column(
+    children: [
+      if (_statusId != 5 && _statusId != 6)
+        ElevatedButton.icon(
+          onPressed: _saveData,
+          icon: const Icon(Icons.save),
+          label: const Text("Simpan"),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.teal,
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          ),
+        ),
+      const SizedBox(height: 10),
+      _buildActionButtons(),
+    ],
+  ),
+),
+
+
                 ],
               ),
             ),

@@ -355,8 +355,10 @@ class ReportApi {
     await _apiFetchMap("/laboratory/reports", method: "POST", body: body);
   }
 
-  Future<void> update(int id, Map<String, dynamic> body) async {
-    await _apiFetchMap("/laboratory/reports/$id", method: "PUT", body: body);
+  Future<Report> update(int id, Map<String, dynamic> body) async {
+    final data = await _apiFetchMap("/laboratory/reports/$id", method: "PUT", body: body);
+    final map = data['report'] ?? data;
+    return Report.fromJson(map);
   }
 }
 

@@ -61,15 +61,15 @@ List<BottomNavigationBarItem> get _navItems {
     case 3:
     case 6:
       return [
-        const BottomNavigationBarItem(icon: Icon(Icons.report), label: 'Reports'),
-        const BottomNavigationBarItem(icon: Icon(Icons.task), label: 'Lab Task'),
+        const BottomNavigationBarItem(icon: Icon(Icons.task), label: 'Reports'),
+        const BottomNavigationBarItem(icon: Icon(Icons.science), label: 'Lab Task'),
         const BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Dashboard'),
         const BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
       ];
     case 4: // Admin
       return [
-        const BottomNavigationBarItem(icon: Icon(Icons.report), label: 'Reports'),
-        const BottomNavigationBarItem(icon: Icon(Icons.task), label: 'Lab Task'),
+        const BottomNavigationBarItem(icon: Icon(Icons.task), label: 'Reports'),
+        const BottomNavigationBarItem(icon: Icon(Icons.science), label: 'Lab Task'),
         const BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Dashboard'),
         const BottomNavigationBarItem(icon: Icon(Icons.people), label: 'Users'),
         const BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
@@ -78,7 +78,7 @@ List<BottomNavigationBarItem> get _navItems {
     default:
       return [
         const BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Dashboard'),
-        const BottomNavigationBarItem(icon: Icon(Icons.report), label: 'Reports'),
+        const BottomNavigationBarItem(icon: Icon(Icons.task), label: 'Reports'),
         const BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
       ];
   }

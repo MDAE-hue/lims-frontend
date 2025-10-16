@@ -80,157 +80,170 @@ class _LabTaskTabState extends State<LabTaskTab> {
     }
   }
 
-  Widget _buildStatusChip(String status) {
-    return Chip(
-      label: Text(
-        status,
-        style: const TextStyle(color: Colors.white, fontSize: 12),
-      ),
-      backgroundColor: _getStatusColor(status),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-    );
-  }
+Widget _buildStatusChip(String status) {
+  return Chip(
+    label: Text(
+      status,
+      style: const TextStyle(color: Colors.white, fontSize: 10), // 🔹 diperkecil
+    ),
+    backgroundColor: _getStatusColor(status),
+    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0), // 🔹 lebih kecil dan rapat
+    visualDensity: VisualDensity.compact,
+  );
+}
+
 
   Widget _buildCard(String title, List<Report> reports, String role) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
-      margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.grey.shade300,
-            offset: const Offset(0, 3),
-            blurRadius: 6,
+  return AnimatedContainer(
+    duration: const Duration(milliseconds: 300),
+    curve: Curves.easeInOut,
+    margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(16),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.grey.shade300,
+          offset: const Offset(0, 3),
+          blurRadius: 6,
+        ),
+      ],
+    ),
+    child: Card(
+      elevation: 0,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ExpansionTile(
+        initiallyExpanded: true,
+        collapsedBackgroundColor: Colors.grey.shade100,
+        iconColor: Colors.blueGrey.shade700,
+        collapsedIconColor: Colors.blueGrey.shade500,
+        title: Text(
+          title,
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 18,
+            color: Colors.black87,
           ),
-        ],
-      ),
-      child: Card(
-        elevation: 0,
-        color: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: ExpansionTile(
-          initiallyExpanded: true,
-          collapsedBackgroundColor: Colors.grey.shade100,
-          iconColor: Colors.blueGrey.shade700,
-          collapsedIconColor: Colors.blueGrey.shade500,
-          title: Text(
-            title,
-            style: const TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 18,
-              color: Colors.black87,
-            ),
-          ),
-          children: [
-            if (reports.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16.0),
-                child: Text('Tidak ada laporan yang tersedia.'),
-              )
-            else
-              ListView.separated(
+        ),
+        children: [
+          if (reports.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(16.0),
+              child: Text('Tidak ada laporan yang tersedia.'),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.all(12.0), // 🔹 jarak luar di dalam card
+              child: ListView.separated(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 separatorBuilder: (_, __) =>
-                    Divider(color: Colors.grey.shade200, height: 1),
+                    const SizedBox(height: 12), // 🔹 jarak antar item laporan
                 itemCount: reports.length,
                 itemBuilder: (context, index) {
                   final r = reports[index];
-                  return ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: Colors.blue.shade50,
-                      child: Icon(
-                        Icons.assignment,
-                        color: Colors.blue.shade700,
-                      ),
-                    ),
-                    title: Text(
-                      r.noReport,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.person,
-                              size: 14,
-                              color: Colors.grey,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              "Sampler: ${r.samplerName}",
-                              style: TextStyle(
-                                color: Colors.grey.shade700,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.person_outline,
-                              size: 14,
-                              color: Colors.grey,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              "Analyst: ${r.analystName}",
-                              style: TextStyle(
-                                color: Colors.grey.shade700,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.label_important,
-                              size: 14,
-                              color: Colors.grey,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              "Status:",
-                              style: TextStyle(
-                                color: Colors.grey.shade600,
-                                fontSize: 12,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            _buildStatusChip(r.statusName),
-                          ],
-                        ),
-                      ],
-                    ),
-                    trailing: const Icon(
-                      Icons.chevron_right,
-                      color: Colors.grey,
-                    ),
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(12),
                     onTap: () {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => LabTaskDetailScreen(reportId:r.id,role: role),
+                          builder: (_) => LabTaskDetailScreen(reportId: r.id, role: role),
                         ),
                       );
                     },
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.grey.shade300),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // 🔹 No Report
+                          Row(
+                            children: [
+                              const Icon(Icons.assignment, size: 18, color: Colors.blueGrey),
+                              const SizedBox(width: 6),
+                              Text(
+                                r.noReport,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 10),
+
+                          // 🔹 Sampler Info
+                          Row(
+                            children: [
+                              const Icon(Icons.person, size: 16, color: Colors.grey),
+                              const SizedBox(width: 6),
+                              Text(
+                                "Sampler: ${r.samplerName}",
+                                style: TextStyle(
+                                  color: Colors.grey.shade800,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 6),
+
+                          // 🔹 Analyst Info
+                          Row(
+                            children: [
+                              const Icon(Icons.person_outline, size: 16, color: Colors.grey),
+                              const SizedBox(width: 6),
+                              Text(
+                                "Analyst: ${r.analystName}",
+                                style: TextStyle(
+                                  color: Colors.grey.shade800,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 10),
+
+                          // 🔹 Status
+                          Row(
+                            children: [
+                              const Icon(Icons.label_important, size: 15, color: Colors.grey),
+                              const SizedBox(width: 6),
+                              const Text(
+                                "Status:",
+                                style: TextStyle(
+                                  color: Colors.black54,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              _buildStatusChip(r.statusName),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   );
                 },
               ),
-          ],
-        ),
+            ),
+        ],
       ),
-    );
-  }
+    ),
+  );
+}
+
+
 
   @override
   Widget build(BuildContext context) {
