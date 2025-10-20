@@ -1,6 +1,11 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:dio/dio.dart';
+import 'dart:io';
 
 // -------------------- Models --------------------
 class User {
@@ -70,6 +75,7 @@ class Report {
   int? statusId;
   Map<String, dynamic>? status; // ambil object status
   Map<String, dynamic>? raw;
+  DateTime? createdAt;
 
   Report({
     required this.id,
@@ -80,6 +86,7 @@ class Report {
     this.department,
     this.status,
     this.raw,
+    this.createdAt,
   });
 
   factory Report.fromJson(Map<String, dynamic> json) => Report(
@@ -91,6 +98,9 @@ class Report {
     department: json['department'],
     status: json['status'],
     raw: json,
+    createdAt: json['created_at'] != null
+        ? DateTime.tryParse(json['created_at'])
+        : null,
   );
 
   // Getter untuk nama departemen
@@ -339,6 +349,7 @@ class UserApi {
 
 // -------------------- Reports API --------------------
 class ReportApi {
+
   Future<List<Report>> list() async {
     final data = await _apiFetchMap("/laboratory/reports");
     return fromJsonList(data, (json) => Report.fromJson(json));
@@ -350,7 +361,7 @@ class ReportApi {
     return Report.fromJson(map);
   }
 
-  // ✅ Tambahan baru
+  
   Future<void> create(Map<String, dynamic> body) async {
     await _apiFetchMap("/laboratory/reports", method: "POST", body: body);
   }
@@ -360,6 +371,99 @@ class ReportApi {
     final map = data['report'] ?? data;
     return Report.fromJson(map);
   }
+
+  Future<void> previewCoA(int reportId) async {
+  final token = await _getToken();
+  final url = "$BASE_URL/laboratory/reports/$reportId/coa";
+  final uri = Uri.parse(url);
+
+  // Tambahkan token ke header agar tidak 401
+  final headers = {
+    'Authorization': 'Bearer $token',
+    'Accept': 'application/pdf',
+  };
+
+  // Gunakan launchUrl dengan header authorization
+  final pdfUrl = Uri.parse("$url?token=$token");
+
+  if (await canLaunchUrl(pdfUrl)) {
+    await launchUrl(pdfUrl, mode: LaunchMode.externalApplication);
+  } else {
+    throw Exception("Tidak bisa membuka CoA");
+  }
+}
+
+
+    Future<String?> downloadCoAFile(int reportId) async {
+    final token = await _getToken();
+    final url = Uri.parse("$BASE_URL/laboratory/reports/$reportId/coa");
+    
+    try {
+      final response = await http.get(url, headers: {
+        'Accept': 'application/pdf',
+        'Authorization': 'Bearer $token',
+      });
+
+      if (response.statusCode == 200) {
+        final bytes = response.bodyBytes;
+        final dir = await getApplicationDocumentsDirectory();
+        final filePath = '${dir.path}/coa_report_$reportId.pdf';
+        final file = File(filePath);
+        await file.writeAsBytes(bytes);
+        return filePath;
+      } else {
+        print('Gagal mengunduh laporan CoA (${response.statusCode})');
+        return null;
+      }
+    } catch (e) {
+      print('Error saat mengunduh CoA: $e');
+      return null;
+    }
+  }
+
+    // -------------------- Dashboard Stats --------------------
+  Future<Map<String, dynamic>> getReportStats() async {
+  final res = await _apiFetchMap("/laboratory/reports/stats");
+
+  // cek apakah hasilnya bersarang di dalam "data"
+  final data = res['data'] ?? res;
+
+  return {
+    'total': data['total'] ?? 0,
+    'requested': data['requested'] ?? 0,
+    'in_progress': data['in_progress'] ?? 0,
+    'pending_review': data['pending_review'] ?? 0,
+    'revision': data['revision'] ?? 0,
+    'pending_acknowledge': data['pending_acknowledge'] ?? 0,
+    'closed': data['closed'] ?? 0,
+    'rejected': data['rejected'] ?? 0,
+  };
+}
+
+  Future<Map<String, int>> getWeeklyAndMonthlyReportCounts() async {
+    final reports = await list(); // Ambil semua laporan
+    final now = DateTime.now();
+    final weekAgo = now.subtract(const Duration(days: 7));
+    final monthAgo = now.subtract(const Duration(days: 30));
+
+    int weeklyCount = 0;
+    int monthlyCount = 0;
+
+    for (var report in reports) {
+      final createdAt = report.createdAt; // pastikan ada di model Report
+      if (createdAt != null) {
+        if (createdAt.isAfter(weekAgo)) weeklyCount++;
+        if (createdAt.isAfter(monthAgo)) monthlyCount++;
+      }
+    }
+
+    return {
+      'weekly': weeklyCount,
+      'monthly': monthlyCount,
+    };
+  }
+
+
 }
 
 // -------------------- Report Status API --------------------
@@ -513,8 +617,51 @@ class TasksApi {
   }
 }
 
+// -------------------- Change Password API --------------------
+class PasswordApi {
+  Future<Map<String, dynamic>> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final token = await _getToken();
+    final url = Uri.parse("$BASE_URL/change-password");
+
+    final headers = {
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $token',
+    };
+
+    final body = jsonEncode({
+      'current_password': currentPassword,
+      'new_password': newPassword,
+    });
+
+    try {
+      final res = await http.post(url, headers: headers, body: body);
+
+      // parsing hasil response
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final data = jsonDecode(res.body);
+        return data is Map<String, dynamic>
+            ? data
+            : {'message': 'Password berhasil diubah'};
+      } else {
+        final error = jsonDecode(res.body);
+        return error is Map<String, dynamic>
+            ? error
+            : {'message': 'Gagal mengubah password'};
+      }
+    } catch (e) {
+      return {'message': 'Terjadi kesalahan koneksi: $e'};
+    }
+  }
+}
+
+
 // -------------------- API Singleton --------------------
 class API {
+  static final password = PasswordApi();
   static final auth = AuthApi();
   static final users = UserApi();
   static final reports = ReportApi();

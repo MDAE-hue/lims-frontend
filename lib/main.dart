@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'auth/login.dart'; // pastikan path sesuai struktur folder kamu
-
+import 'Screen/splash.dart';
 void main() {
   runApp(const MyApp());
 }
@@ -16,7 +15,7 @@ class MyApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
       ),
       debugShowCheckedModeBanner: false,
-      home: LoginScreen(), // <-- langsung ke login screen
+      home: SplashScreen(), // <-- langsung ke login screen
     );
   }
 }

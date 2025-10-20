@@ -198,7 +198,13 @@ class _ReportScreenState extends State<ReportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("Daftar Report")),
+      appBar: AppBar(
+  centerTitle: true,
+  title: const Text("Report"),
+  backgroundColor: const Color(0xFF1E7D3E), // warna hijau KPI
+  foregroundColor: Colors.white,           // teks dan ikon berwarna putih agar kontras
+),
+
       body: loading
           ? const Center(child: CircularProgressIndicator())
           : reports.isEmpty

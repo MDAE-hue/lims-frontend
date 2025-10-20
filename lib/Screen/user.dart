@@ -85,10 +85,12 @@ class _UserScreenState extends State<UserScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text("Daftar User"),
-        backgroundColor: Colors.grey[200],
-        foregroundColor: Colors.black,
-      ),
+  centerTitle: true,
+  title: const Text("Manajemen User"),
+  backgroundColor: const Color(0xFF1E7D3E), // warna hijau KPI
+  foregroundColor: Colors.white,           // teks dan ikon berwarna putih agar kontras
+),
+
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: Colors.amber))
           : RefreshIndicator(

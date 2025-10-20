@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../helper/api.dart';
-import '../helper/api.dart'; // sesuaikan path
+import 'package:open_filex/open_filex.dart';
+
 
 class ReportDetailScreen extends StatefulWidget {
   final int reportId;
@@ -58,30 +59,64 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
               ? const Center(child: Text("Report tidak ditemukan"))
               : SingleChildScrollView(
                   padding: const EdgeInsets.all(12),
-                  child: Card(
-                    clipBehavior: Clip.hardEdge,
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          infoRow("No Report", report!.noReport),
-                          infoRow("Requester", report!.requestedByName),
-                          infoRow("Department", report!.departmentName),
-                          infoRow("Location", report!.location),
-                          infoRow("Status", report!.statusName),
-                          infoRow("Date Sampling", report!.raw?['date_sampling']),
-                          infoRow("Date Analysis", report!.raw?['date_analysis']),
-                          infoRow("Remark", report!.remark),
-                          infoRow("Sampler", report!.samplerName),
-                          infoRow("Analyst", report!.analystName),
-                          infoRow("Reviewed By", report!.raw?['reviewed_by_name']),
-                          infoRow("Notes", report!.raw?['notes']),
-                          infoRow("Comment", report!.raw?['comment']),
-                          infoRow("Reason", report!.raw?['reason']),
-                        ],
+                  child: Column(
+                    children: [
+                      Card(
+                        clipBehavior: Clip.hardEdge,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              infoRow("No Report", report!.noReport),
+                              infoRow("Requester", report!.requestedByName),
+                              infoRow("Department", report!.departmentName),
+                              infoRow("Location", report!.location),
+                              infoRow("Status", report!.statusName),
+                              infoRow("Date Sampling", report!.raw?['date_sampling']),
+                              infoRow("Date Analysis", report!.raw?['date_analysis']),
+                              infoRow("Remark", report!.remark),
+                              infoRow("Sampler", report!.samplerName),
+                              infoRow("Analyst", report!.analystName),
+                              infoRow("Reviewed By", report!.raw?['reviewed_by_name']),
+                              infoRow("Notes", report!.raw?['notes']),
+                              infoRow("Comment", report!.raw?['comment']),
+                              infoRow("Reason", report!.raw?['reason']),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
+
+                      const SizedBox(height: 20),
+
+                      if (report!.statusName != null && report!.statusName!.toLowerCase().contains("close"))
+ElevatedButton.icon(
+  icon: const Icon(Icons.download),
+  label: const Text("Unduh Laporan CoA"),
+  onPressed: () async {
+    try {
+      final filePath = await API.reports.downloadCoAFile(widget.reportId);
+      if (filePath != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Laporan berhasil diunduh")),
+        );
+        await OpenFilex.open(filePath); // ✅ gunakan OpenFilex, bukan OpenFile
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Gagal mengunduh laporan CoA")),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Terjadi kesalahan: $e")),
+      );
+    }
+  },
+),
+
+
+
+                    ],
                   ),
                 ),
     );

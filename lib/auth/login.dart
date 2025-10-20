@@ -61,40 +61,43 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
-      SharedPreferences prefs = await SharedPreferences.getInstance();
+      final prefs = await SharedPreferences.getInstance();
       await prefs.setString("token", token);
       await prefs.setString("user", jsonEncode(user));
-
-      // ✅ Tambahkan simpan userId & name
       await prefs.setInt("userId", user['id']);
       await prefs.setString("name", user['name']);
 
-      // tentukan role
-      final roles = user['roles'] is List
-          ? List<String>.from(user['roles'])
-          : [];
+      // ✅ Tentukan roleId dengan benar
+      final roles = user['roles'] is List ? List<String>.from(user['roles']) : [];
+
       int roleId = 5; // default User
-      if (roles.contains("Admin"))
+      if (roles.contains("Admin")) {
         roleId = 4;
-      else if (roles.contains("Manager") || roles.contains("Superintendent"))
+      } else if (roles.contains("Manager")) {
         roleId = 6;
-      else if (roles.contains("Sampler"))
+      } else if (roles.contains("Superintendent")) {
+        roleId = 3;
+      } else if (roles.contains("Sampler")) {
         roleId = 1;
-      else if (roles.contains("Analyst"))
+      } else if (roles.contains("Analyst")) {
         roleId = 2;
+      }
 
       await prefs.setInt("roleId", roleId);
+
+      debugPrint("🧭 Login sukses: ${user['name']} sebagai roleId $roleId (${roles.join(', ')})");
 
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => TabsScreen(roleId: roleId)),
       );
     } catch (e) {
+      debugPrint("❌ Login error: $e");
       showDialog(
         context: context,
         builder: (_) => AlertDialog(
           title: const Text("Error"),
-          content: const Text("Tidak bisa terhubung ke server"),
+          content: const Text("Tidak bisa terhubung ke server."),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
@@ -111,7 +114,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F4F6), // mirip background RN
+      backgroundColor: const Color(0xFFF3F4F6),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
