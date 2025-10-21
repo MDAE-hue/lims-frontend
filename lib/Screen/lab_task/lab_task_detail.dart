@@ -24,6 +24,7 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
   List<LookupItem> testTypes = [];
 
   int _statusId = 2; // default in progress
+  String? noReport;
 
   @override
   void initState() {
@@ -56,6 +57,7 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
         samplingDate.text = report.raw?['date_sampling'] ?? '';
         analysisDate.text = report.raw?['date_analysis'] ?? '';
         _statusId = report.raw?['status_id'] ?? 2;
+        noReport = report.raw?['no_report'];
       }
 
       final tests = await TestApi().getByReport(widget.reportId);
@@ -413,7 +415,11 @@ if (_statusId == 2 || _statusId == 4) {
     return Scaffold(
       backgroundColor: const Color(0xfff2f6f9),
       appBar: AppBar(
-        title: Text("Process Report #${widget.reportId} - ${widget.role}"),
+        title: Text(
+          noReport == null
+              ? "Loading Report..."
+              : "$noReport - ${widget.role}",
+          ),
         backgroundColor: Colors.teal[600],
         centerTitle: true,
       ),
@@ -491,18 +497,36 @@ if (_statusId == 2 || _statusId == 4) {
     );
   }
 
-  Widget _buildDropdown(String label, Map<String, dynamic> row, String key, List<LookupItem> items) {
-    return DropdownButtonFormField<String>(
-      decoration: InputDecoration(
-        labelText: label,
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-      value: row[key].isNotEmpty ? row[key] : null,
-      items: items.map((e) => DropdownMenuItem(value: e.name, child: Text(e.name))).toList(),
-      onChanged: _isReadOnly() ? null : (val) => setState(() => row[key] = val ?? ""),
-    );
-  }
+  Widget _buildDropdown(
+  String label,
+  Map<String, dynamic> row,
+  String key,
+  List<LookupItem> items,
+) {
+  return DropdownButtonFormField<String>(
+    decoration: InputDecoration(
+      labelText: label,
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+    value: row[key].isNotEmpty ? row[key] : null,
+    isExpanded: true, // ✅ Biar dropdown menyesuaikan lebar parent
+    items: items
+        .map(
+          (e) => DropdownMenuItem(
+            value: e.name,
+            child: Text(
+              e.name,
+              overflow: TextOverflow.ellipsis, // ✅ Potong teks panjang dengan "..."
+              maxLines: 1,
+            ),
+          ),
+        )
+        .toList(),
+    onChanged: _isReadOnly() ? null : (val) => setState(() => row[key] = val ?? ""),
+  );
+}
+
 }

@@ -329,16 +329,20 @@ class UserApi {
     await _apiFetchMap("/users/$id", method: "DELETE");
   }
 
-Future<void> create(Map<String, dynamic> body) async {
-    // Pastikan roles berupa List<int>
-    if (body["roles"] is List) {
-      body["roles"] = (body["roles"] as List)
-          .map((e) => e is int ? e : int.tryParse(e.toString()))
-          .whereType<int>()
-          .toList();
-    }
-    await _apiFetchMap("/users", method: "POST", body: body);
+Future<Map<String, dynamic>> create(Map<String, dynamic> body) async {
+  if (body["roles"] is List) {
+    body["roles"] = (body["roles"] as List)
+        .map((e) => e is int ? e : int.tryParse(e.toString()))
+        .whereType<int>()
+        .toList();
   }
+
+  // Langsung return karena _apiFetchMap() sudah pasti Map<String, dynamic>
+  return await _apiFetchMap("/users", method: "POST", body: body);
+}
+
+
+
 
   Future<void> update(int id, Map<String, dynamic> body) async {
     if (body["roles"] is List) {
@@ -684,25 +688,39 @@ class DepartmentApi {
       Uri.parse('$BASE_URL/departments'),
       headers: {'Accept': 'application/json', 'Authorization': 'Bearer $token'},
     );
-    if (res.statusCode != 200) throw Exception('Gagal ambil departemen');
+
+    if (res.statusCode != 200) {
+      throw Exception('Gagal ambil departemen');
+    }
+
     final data = jsonDecode(res.body);
-    return (data['data'] as List)
-        .map((e) => LookupItem.fromJson(e))
-        .toList();
+
+    // Karena backend mengirim langsung array []
+    final List list = data is List ? data : (data['data'] ?? []);
+    return list.map((e) => LookupItem.fromJson(e)).toList();
   }
 }
 
 
+
 // ------------------ ROLE API ------------------
 class RoleApi {
-  Future<List<dynamic>> list() async {
-    final token = await _getToken(); // ✅ perbaiki nama fungsi
+  Future<List<LookupItem>> list() async {
+    final token = await _getToken();
     final res = await http.get(
       Uri.parse('$BASE_URL/roles'),
       headers: {'Accept': 'application/json', 'Authorization': 'Bearer $token'},
     );
-    if (res.statusCode != 200) throw Exception('Gagal ambil role');
-    return jsonDecode(res.body);
+
+    if (res.statusCode != 200) {
+      throw Exception('Gagal ambil role');
+    }
+
+    final data = jsonDecode(res.body);
+
+    // Karena backend mengirim langsung array []
+    final List list = data is List ? data : (data['data'] ?? []);
+    return list.map((e) => LookupItem.fromJson(e)).toList();
   }
 }
 

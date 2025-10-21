@@ -8,14 +8,45 @@ class SettingsScreen extends StatelessWidget {
 
   // Fungsi logout
   Future<void> _logout(BuildContext context) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('token');
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.remove('token');
 
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-      (route) => false,
-    );
-  }
+  // Tampilkan dialog berhasil logout
+  showDialog(
+    context: context,
+    barrierDismissible: false, // tidak bisa ditutup dengan klik di luar
+    builder: (context) => AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      title: const Text(
+        'Logout Berhasil',
+        style: TextStyle(fontWeight: FontWeight.bold),
+      ),
+      content: const Text(
+        'Anda telah berhasil logout dari aplikasi.',
+        textAlign: TextAlign.justify,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            Navigator.of(context).pop(); // tutup dialog
+            Navigator.of(context).pushAndRemoveUntil(
+              MaterialPageRoute(builder: (_) => const LoginScreen()),
+              (route) => false,
+            );
+          },
+          child: const Text(
+            'OK',
+            style: TextStyle(
+              color: Color(0xFF1E7D3E), // warna hijau KPI biar konsisten
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 
   // Modal Tentang Aplikasi
   void _showAboutApp(BuildContext context) {

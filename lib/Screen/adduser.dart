@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import '../../helper/api.dart'; // pakai LookupItem dari sini
+import '../../helper/api.dart';
 
-// ================= AddUserScreen =================
 class AddUserScreen extends StatefulWidget {
-  const AddUserScreen({Key? key}) : super(key: key);
+  const AddUserScreen({super.key});
 
   @override
   State<AddUserScreen> createState() => _AddUserScreenState();
@@ -11,169 +10,181 @@ class AddUserScreen extends StatefulWidget {
 
 class _AddUserScreenState extends State<AddUserScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailCtrl = TextEditingController();
-  final _nameCtrl = TextEditingController();
-  final _passwordCtrl = TextEditingController();
 
-  List<LookupItem> _departments = [];
-  List<LookupItem> _roles = [];
-  String? _selectedDepartment; // pakai String
-  List<String> _selectedRoleIds = []; // pakai String
-  bool _loading = false;
+  // Controllers
+  final TextEditingController nameController = TextEditingController();
+  final TextEditingController emailController = TextEditingController();
+  final TextEditingController npkController = TextEditingController();
+  final TextEditingController jobTitleController = TextEditingController();
+  final TextEditingController passwordController = TextEditingController();
+
+  List<dynamic> departments = [];
+  List<dynamic> roles = [];
+  List<dynamic> superiors = [];
+
+  int? selectedDepartment;
+  int? selectedSuperior;
+  List<int> selectedRoles = [];
+
+  bool loading = false;
 
   @override
   void initState() {
     super.initState();
-    _loadDropdownData();
+    fetchDropdownData();
   }
 
-  Future<void> _loadDropdownData() async {
-    try {
-      // Ambil departemen dari singleton API
-      final deps = await API.departments.list();
+ Future<void> fetchDropdownData() async {
+  try {
+    final depRes = await API.departments.list();
+    final roleRes = await API.roles.list();
+    final usersRes = await API.users.list(); // -> List<User>
 
-      // Ambil role dari singleton API
-      final rolesData = await API.roles.list();
-      final roles = rolesData.map<LookupItem>((e) {
-        if (e is LookupItem) return e;
-        return LookupItem.fromJson(e);
-      }).toList();
+    // Filter user dengan role "Superintendent"
+    final filteredSuperiors = usersRes.where((user) {
+      final roles = user.roles ?? [];
+      return roles.contains("Superintendent");
+    }).toList();
 
-      setState(() {
-        _departments = deps;
-        _roles = roles;
-      });
-    } catch (e) {
-      print("Gagal ambil data dropdown: $e");
-    }
+    setState(() {
+      departments = depRes;
+      roles = roleRes;
+      superiors = filteredSuperiors;
+    });
+  } catch (e) {
+    print("Error fetching dropdown data: $e");
   }
+}
 
-  Future<void> _submit() async {
+
+
+  Future<void> createUser() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _loading = true);
+
+    setState(() => loading = true);
 
     try {
-      final payload = {
-        "email": _emailCtrl.text.trim(),
-        "name": _nameCtrl.text.trim(),
-        "password": _passwordCtrl.text.trim(),
-        "department_id": _selectedDepartment,       // string sesuai backend
-        "roles": _selectedRoleIds,                  // list string sesuai backend
+      final data = {
+        "name": nameController.text,
+        "email": emailController.text,
+        "superior": selectedSuperior,
+        "npk": npkController.text,
+        "job_title": jobTitleController.text,
+        "password": passwordController.text,
+        "department_id": selectedDepartment,
+        "roles": selectedRoles,
       };
 
-      await API.users.create(payload);
+      final res = await API.users.create(data);
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("✅ User berhasil ditambahkan"),
-            backgroundColor: Colors.green,
-          ),
-        );
-        Navigator.pop(context, true);
-      }
+if (res != null) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(content: Text("User created successfully")),
+  );
+  Navigator.pop(context);
+}
+
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text("❌ Gagal menambahkan user: $e"),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Failed to create user: $e")),
+      );
     } finally {
-      setState(() => _loading = false);
+      setState(() => loading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text("Tambah User"),
-        backgroundColor: Colors.green,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              // Email
-              TextFormField(
-                controller: _emailCtrl,
-                decoration: const InputDecoration(labelText: "Email"),
-                validator: (v) => v!.isEmpty ? "Email wajib diisi" : null,
-              ),
-              const SizedBox(height: 12),
+      appBar: AppBar(title: const Text("Add User")),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  children: [
+                    TextFormField(
+                      controller: nameController,
+                      decoration: const InputDecoration(labelText: "Name"),
+                      validator: (v) => v!.isEmpty ? "Required" : null,
+                    ),
+                    TextFormField(
+                      controller: emailController,
+                      decoration: const InputDecoration(labelText: "Email"),
+                      validator: (v) => v!.isEmpty ? "Required" : null,
+                    ),
+                    DropdownButtonFormField<int>(
+                      value: selectedSuperior,
+                      decoration: const InputDecoration(labelText: "Superior (optional)"),
+items: superiors.map<DropdownMenuItem<int>>((u) {
+  return DropdownMenuItem(
+    value: u.id, // ✅ pakai properti dari class User
+    child: Text(u.name),
+  );
+}).toList(),
 
-              // Nama
-              TextFormField(
-                controller: _nameCtrl,
-                decoration: const InputDecoration(labelText: "Nama"),
-                validator: (v) => v!.isEmpty ? "Nama wajib diisi" : null,
-              ),
-              const SizedBox(height: 12),
 
-              // Password
-              TextFormField(
-                controller: _passwordCtrl,
-                decoration: const InputDecoration(labelText: "Password"),
-                obscureText: true,
-                validator: (v) => v!.isEmpty ? "Password wajib diisi" : null,
+                      onChanged: (value) => setState(() => selectedSuperior = value),
+                    ),
+                    TextFormField(
+                      controller: npkController,
+                      decoration: const InputDecoration(labelText: "NPK"),
+                      validator: (v) => v!.isEmpty ? "Required" : null,
+                    ),
+                    TextFormField(
+                      controller: jobTitleController,
+                      decoration: const InputDecoration(labelText: "Job Title"),
+                      validator: (v) => v!.isEmpty ? "Required" : null,
+                    ),
+                    TextFormField(
+                      controller: passwordController,
+                      decoration: const InputDecoration(labelText: "Password"),
+                      obscureText: true,
+                      validator: (v) => v!.isEmpty ? "Required" : null,
+                    ),
+                    DropdownButtonFormField<int>(
+                      value: selectedDepartment,
+                      decoration: const InputDecoration(labelText: "Department"),
+                      items: departments.map<DropdownMenuItem<int>>((d) {
+                        return DropdownMenuItem(
+                          value: d.id,
+                          child: Text(d.name),
+                        );
+                      }).toList(),
+                      onChanged: (value) => setState(() => selectedDepartment = value),
+                      validator: (v) => v == null ? "Select a department" : null,
+                    ),
+                    const SizedBox(height: 16),
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text("Roles", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    ),
+                    ...roles.map((role) {
+                      return CheckboxListTile(
+                        title: Text(role.name),
+                        value: selectedRoles.contains(role.id),
+                        onChanged: (checked) {
+                          setState(() {
+                            if (checked == true) {
+                              selectedRoles.add(role.id);
+                            } else {
+                              selectedRoles.remove(role.id);
+                            }
+                          });
+                        },
+                      );
+                    }),
+                    const SizedBox(height: 20),
+                    ElevatedButton(
+                      onPressed: loading ? null : createUser,
+                      child: const Text("Create User"),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
-
-              // Dropdown Departemen
-              DropdownButtonFormField<String>(
-                value: _selectedDepartment,
-                decoration: const InputDecoration(labelText: "Departemen"),
-                items: _departments.map((d) {
-                  return DropdownMenuItem<String>(
-                    value: d.id.toString(), // pakai string
-                    child: Text(d.name),
-                  );
-                }).toList(),
-                onChanged: (v) => setState(() => _selectedDepartment = v),
-                validator: (v) => v == null ? "Pilih departemen" : null,
-              ),
-              const SizedBox(height: 12),
-
-              // Roles Checkbox
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: Text("Roles",
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-              ),
-              ..._roles.map((r) {
-                final roleIdStr = r.id.toString();
-                return CheckboxListTile(
-                  value: _selectedRoleIds.contains(roleIdStr),
-                  onChanged: (checked) {
-                    setState(() {
-                      if (checked == true) {
-                        _selectedRoleIds.add(roleIdStr);
-                      } else {
-                        _selectedRoleIds.remove(roleIdStr);
-                      }
-                    });
-                  },
-                  title: Text(r.name),
-                );
-              }).toList(),
-              const SizedBox(height: 20),
-
-              // Tombol Simpan
-              ElevatedButton(
-                onPressed: _loading ? null : _submit,
-                child: _loading
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text("Simpan"),
-              )
-            ],
-          ),
-        ),
-      ),
+            ),
     );
   }
 }
