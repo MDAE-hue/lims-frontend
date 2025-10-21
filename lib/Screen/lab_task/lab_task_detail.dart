@@ -28,7 +28,7 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
   @override
   void initState() {
     super.initState();
-     debugPrint("🧭 Role masuk ke detail: ${widget.role}");
+    debugPrint("🧭 Role masuk ke detail: ${widget.role}");
     _initData();
   }
 
@@ -53,8 +53,8 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
       setState(() => loading = true);
       final report = await ReportApi().detail(widget.reportId);
       if (report != null) {
-        samplingDate.text = report.raw?['sampling_date'] ?? '';
-        analysisDate.text = report.raw?['analysis_date'] ?? '';
+        samplingDate.text = report.raw?['date_sampling'] ?? '';
+        analysisDate.text = report.raw?['date_analysis'] ?? '';
         _statusId = report.raw?['status_id'] ?? 2;
       }
 
@@ -129,6 +129,70 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
     );
   }
 
+  Future<void> _saveDraft() async {
+  if (_isReadOnly()) return;
+  if (samplingDate.text.isEmpty || analysisDate.text.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("⚠️ Harap isi tanggal sampling & analisis")));
+    return;
+  }
+
+  try {
+    setState(() => loading = true);
+
+    // Hanya menyimpan data tanpa mengubah status
+    await ReportApi().update(widget.reportId, {
+      "date_sampling": samplingDate.text,
+      "date_analysis": analysisDate.text,
+      // status_id tidak diubah
+    });
+
+    for (var row in rows) {
+      if ((row["bahan"] ?? '').isEmpty) continue;
+
+      final jenisId = testTypes.firstWhere((e) => e.name == row["jenis"], orElse: () => LookupItem(id: 0, name: '')).id;
+      final metodeId = methods.firstWhere((e) => e.name == row["metode"], orElse: () => LookupItem(id: 0, name: '')).id;
+      final standarId = standards.firstWhere((e) => e.name == row["standar"], orElse: () => LookupItem(id: 0, name: '')).id;
+      final unitId = units.firstWhere((e) => e.name == row["unit"], orElse: () => LookupItem(id: 0, name: '')).id;
+
+      if (row["id"] != null) {
+        await TestApi().update(row["id"], {
+          "report_id": widget.reportId,
+          "bahan_pengujian": row["bahan"],
+          "test_type_id": jenisId != 0 ? jenisId : null,
+          "method_id": metodeId != 0 ? metodeId : null,
+          "standard_id": standarId != 0 ? standarId : null,
+          "description": row["deskripsi"],
+          "result": row["hasil"],
+          "unit_id": unitId != 0 ? unitId : null,
+        });
+      } else {
+        await TestApi().create({
+          "report_id": widget.reportId,
+          "bahan_pengujian": row["bahan"],
+          "test_type_id": jenisId != 0 ? jenisId : null,
+          "method_id": metodeId != 0 ? metodeId : null,
+          "standard_id": standarId != 0 ? standarId : null,
+          "description": row["deskripsi"],
+          "result": row["hasil"],
+          "unit_id": unitId != 0 ? unitId : null,
+        });
+      }
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("💾 Data berhasil disimpan")));
+    setState(() {});
+  } catch (e) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text("❌ Gagal menyimpan draft: $e")));
+  } finally {
+    setState(() => loading = false);
+  }
+}
+
+
+  /// Sampler & Analyst -> Simpan & kirim ke Pending Review
   Future<void> _saveData() async {
     if (_isReadOnly()) return;
     if (samplingDate.text.isEmpty || analysisDate.text.isEmpty) {
@@ -141,9 +205,9 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
       setState(() => loading = true);
 
       await ReportApi().update(widget.reportId, {
-        "sampling_date": samplingDate.text,
-        "analysis_date": analysisDate.text,
-        "status_id": 5,
+        "date_sampling": samplingDate.text,
+        "date_analysis": analysisDate.text,
+        "status_id": 3,
       });
 
       for (var row in rows) {
@@ -181,7 +245,7 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
 
       _statusId = 3;
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("✅ Data berhasil disimpan & masuk Pending Review")));
+          const SnackBar(content: Text("✅ Berhasil di finalize & masuk Pending Review")));
       setState(() {});
     } catch (e) {
       ScaffoldMessenger.of(context)
@@ -191,6 +255,7 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
     }
   }
 
+  /// Update status langsung (untuk Manager/Admin)
   Future<void> _updateStatus(int statusId) async {
     try {
       setState(() => loading = true);
@@ -198,15 +263,11 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
       setState(() => _statusId = statusId);
 
       String msg = switch (statusId) {
-        4 => "🚀 Laporan direvisi",
-        3 => "🚀 Laporan masuk Pending Review",
         6 => "✅ Laporan berhasil di-approve dan ditutup",
-        5 => "🚀 Laporan masuk Pending Acknowledge",
         _ => "",
       };
 
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-
       if (statusId == 6) Navigator.pop(context, true);
     } catch (e) {
       ScaffoldMessenger.of(context)
@@ -216,75 +277,136 @@ class _LabTaskDetailScreenState extends State<LabTaskDetailScreen> {
     }
   }
 
+  /// Tombol aksi berdasarkan peran
   Widget _buildActionButtons() {
-  List<Widget> buttons = [];
+    List<Widget> buttons = [];
+    final role = widget.role.trim();
 
-  final role = widget.role.trim();
+    // 🔹 Superintendent/Admin -> Review pakai endpoint submit-review
+// 🔹 Superintendent/Admin -> Review pakai endpoint submit-review
+if (_statusId == 3 && (role == "Admin" || role == "Superintendent")) {
+  buttons.addAll([
+    ElevatedButton.icon(
+      onPressed: () async {
+        try {
+          setState(() => loading = true);
+          await API.reports.submitReview(
+            widget.reportId,
+            action: 'revision',
+            comment: 'Revision requested by Superintendent',
+          );
+          setState(() => _statusId = 4);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('📝 Laporan dikembalikan untuk revisi')),
+          );
+        } catch (e) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('❌ Gagal kirim revisi: $e')),
+          );
+        } finally {
+          setState(() => loading = false);
+        }
+      },
+      icon: const Icon(Icons.edit),
+      label: const Text("Revisi"),
+      style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
+    ),
+    ElevatedButton.icon(
+      onPressed: () async {
+        try {
+          setState(() => loading = true);
+          await API.reports.submitReview(
+            widget.reportId,
+            action: 'approve',
+          );
+          setState(() => _statusId = 5);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('✅ Laporan berhasil direview (Pending Acknowledge)')),
+          );
+        } catch (e) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('❌ Gagal submit review: $e')),
+          );
+        } finally {
+          setState(() => loading = false);
+        }
+      },
+      icon: const Icon(Icons.verified),
+      label: const Text("Approve"),
+      style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+    ),
+  ]);
+}
 
-  // 🔹 Pending Review (Superintendent/Admin)
-  if (_statusId == 3 && (role == "Admin" || role == "Superintendent")) {
-    buttons.addAll([
-      ElevatedButton.icon(
-        onPressed: () => _updateStatus(4),
-        icon: const Icon(Icons.edit),
-        label: const Text("Revisi"),
-        style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
-      ),
-      ElevatedButton.icon(
-        onPressed: () => _updateStatus(5), // ✅ ubah dari 7 → 5
-        icon: const Icon(Icons.verified),
-        label: const Text("Acknowledge"),
-        style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-      ),
-    ]);
-  }
 
-  // 🔹 Pending Acknowledge (Manager/Admin)
-  if (_statusId == 5 && (role == "Admin" || role == "Manager")) {
-    buttons.add(
-      ElevatedButton.icon(
-        onPressed: () => _updateStatus(6),
-        icon: const Icon(Icons.check_circle),
-        label: const Text("Approve & Close"),
-        style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-      ),
-    );
-  }
+    // 🔹 Manager/Admin -> Approve & Close
+    if (_statusId == 5 && (role == "Admin" || role == "Manager")) {
+  buttons.add(
+    ElevatedButton.icon(
+      onPressed: () async {
+        try {
+          setState(() => loading = true);
 
-  // 🔹 In Progress (Sampler/Analyst)
-  if (_statusId == 2) {
-    buttons.add(
-      ElevatedButton.icon(
-        onPressed: _saveData,
-        icon: const Icon(Icons.save),
-        label: const Text("Finalisasi"),
-        style: ElevatedButton.styleFrom(backgroundColor: Colors.purple[600]),
-      ),
-    );
-  }
+          // ✅ Panggil endpoint approveReport dari backend
+          await API.reports.approveReport(widget.reportId);
 
-  // 🔹 Jika tidak ada tombol (status akhir / view only)
-  if (buttons.isEmpty) {
-    String info = switch (_statusId) {
-      3 => "Menunggu review oleh Superintendent",
-      5 => "Menunggu Manager untuk Approve",
-      6 => "Laporan telah di-approve dan ditutup",
-      _ => "",
-    };
-    return Text(info, style: const TextStyle(color: Colors.grey));
-  }
-
-  return Row(
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: buttons
-        .map((b) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: b,
-            ))
-        .toList(),
+          setState(() => _statusId = 6);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("✅ Laporan berhasil di-approve dan ditutup")),
+          );
+          Navigator.pop(context, true);
+        } catch (e) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text("❌ Gagal approve report: $e")),
+          );
+        } finally {
+          setState(() => loading = false);
+        }
+      },
+      icon: const Icon(Icons.check_circle),
+      label: const Text("Approve & Close"),
+      style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+    ),
   );
 }
 
+    // 🔹 Sampler/Analyst -> Finalisasi
+    // 🔹 Sampler/Analyst -> Finalisasi & Simpan Sementara
+if (_statusId == 2 || _statusId == 4) {
+  buttons.addAll([
+    ElevatedButton.icon(
+      onPressed: _saveDraft,
+      icon: const Icon(Icons.save_outlined),
+      label: const Text("Simpan"),
+      style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+    ),
+    ElevatedButton.icon(
+      onPressed: _saveData,
+      icon: const Icon(Icons.save),
+      label: const Text("Finalisasi"),
+      style: ElevatedButton.styleFrom(backgroundColor: Colors.purple[600]),
+    ),
+  ]);
+}
+
+
+    if (buttons.isEmpty) {
+      String info = switch (_statusId) {
+        3 => "Menunggu review oleh Superintendent",
+        5 => "Menunggu Manager untuk Approve",
+        6 => "Laporan telah di-approve dan ditutup",
+        _ => "",
+      };
+      return Text(info, style: const TextStyle(color: Colors.grey));
+    }
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: buttons
+          .map((b) => Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: b))
+          .toList(),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

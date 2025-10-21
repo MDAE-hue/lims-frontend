@@ -150,7 +150,13 @@ class LookupItem {
 
 // -------------------- Config --------------------
 // const String BASE_URL = "http://127.0.0.1:8000/api";
-const String BASE_URL = "http://10.0.2.2:8000/api";
+// const String BASE_URL = "http://10.0.2.2:8000/api";
+// const String BASE_URL = "http://10.143.69.190:8000/api";
+const String BASE_URL = "http://192.168.90.5:8000/api";
+
+
+
+
 // -------------------- Helper --------------------
 Future<String> _getToken() async {
   final prefs = await SharedPreferences.getInstance();
@@ -310,18 +316,21 @@ class UserApi {
     return fromJsonList(data, (json) => User.fromJson(json));
   }
 
-  Future<User?> detail(int id) async {
+ Future<User?> detail(int id) async {
     final data = await _apiFetchMap("/users/$id");
     final map = data['data'] ?? data;
-    return User.fromJson(map as Map<String, dynamic>);
+    if (map is Map<String, dynamic>) {
+      return User.fromJson(map);
+    }
+    return null;
   }
 
   Future<void> delete(int id) async {
     await _apiFetchMap("/users/$id", method: "DELETE");
   }
 
-  Future<void> create(Map<String, dynamic> body) async {
-    // Kirim roles dalam bentuk list of int
+Future<void> create(Map<String, dynamic> body) async {
+    // Pastikan roles berupa List<int>
     if (body["roles"] is List) {
       body["roles"] = (body["roles"] as List)
           .map((e) => e is int ? e : int.tryParse(e.toString()))
@@ -332,7 +341,6 @@ class UserApi {
   }
 
   Future<void> update(int id, Map<String, dynamic> body) async {
-    // Kirim roles dalam bentuk list of int
     if (body["roles"] is List) {
       body["roles"] = (body["roles"] as List)
           .map((e) => e is int ? e : int.tryParse(e.toString()))
@@ -340,11 +348,13 @@ class UserApi {
           .toList();
     }
 
-    // Hapus null biar nggak dikirim
+    // Hapus key yang nilainya null
     body.removeWhere((key, value) => value == null);
 
     await _apiFetchMap("/users/$id", method: "PUT", body: body);
   }
+  
+  
 }
 
 // -------------------- Reports API --------------------
@@ -421,6 +431,7 @@ class ReportApi {
     }
   }
 
+
     // -------------------- Dashboard Stats --------------------
   Future<Map<String, dynamic>> getReportStats() async {
   final res = await _apiFetchMap("/laboratory/reports/stats");
@@ -463,6 +474,104 @@ class ReportApi {
     };
   }
 
+  Future<bool> takeAction(int reportId, Map<String, dynamic> payload) async {
+  final token = await _getToken();
+  final url = Uri.parse("$BASE_URL/laboratory/reports/$reportId/take-action");
+
+  try {
+    final response = await http.put(
+      url,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode(payload),
+    );
+
+    if (response.statusCode == 200) {
+      print("Report $reportId berhasil di-take action: ${response.body}");
+      return true;
+    } else {
+      print("Gagal take action (${response.statusCode}): ${response.body}");
+      return false;
+    }
+  } catch (e) {
+    print("Error take action: $e");
+    return false;
+  }
+}
+
+// -------------------- Submit Review --------------------
+  Future<bool> submitReview(
+  int reportId, {
+  required String action, // 'approve' atau 'revision'
+  String? comment,
+}) async {
+  final token = await _getToken();
+  final url = Uri.parse("$BASE_URL/laboratory/reports/$reportId/submit-review");
+
+  try {
+    // 🟢 Kalau approve: tidak kirim comment maupun remark
+    final Map<String, dynamic> body = {
+      'action': action,
+    };
+
+    // 🟠 Kalau revision: kirim comment saja (remark tidak pernah dikirim)
+    if (action == 'revision' && comment != null && comment.isNotEmpty) {
+      body['comment'] = comment;
+    }
+
+    final response = await http.put(
+      url,
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode(body),
+    );
+
+    if (response.statusCode == 200) {
+      print("✅ Submit review berhasil untuk report $reportId");
+      return true;
+    } else {
+      print("❌ Gagal submit review (${response.statusCode}): ${response.body}");
+      return false;
+    }
+  } catch (e) {
+    print("⚠️ Error saat submit review: $e");
+    return false;
+  }
+}
+
+
+ Future<bool> approveReport(int reportId) async {
+  final token = await _getToken();
+  final url = Uri.parse("$BASE_URL/laboratory/reports/$reportId/approve");
+
+  try {
+    final response = await http.put(
+      url,
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      print("✅ Report $reportId berhasil di-approve");
+      return true;
+    } else {
+      print("❌ Gagal approve report (${response.statusCode}): ${response.body}");
+      return false;
+    }
+  } catch (e, stacktrace) {
+    print("⚠️ Error saat approve report: $e");
+    print(stacktrace);
+    return false;
+  }
+}
 
 }
 
@@ -569,16 +678,20 @@ class LookupApi {
 
 // ------------------ DEPARTMENT API ------------------
 class DepartmentApi {
-  Future<List<dynamic>> list() async {
-    final token = await _getToken(); // ✅ perbaiki nama fungsi
+  Future<List<LookupItem>> list() async {
+    final token = await _getToken();
     final res = await http.get(
       Uri.parse('$BASE_URL/departments'),
       headers: {'Accept': 'application/json', 'Authorization': 'Bearer $token'},
     );
     if (res.statusCode != 200) throw Exception('Gagal ambil departemen');
-    return jsonDecode(res.body);
+    final data = jsonDecode(res.body);
+    return (data['data'] as List)
+        .map((e) => LookupItem.fromJson(e))
+        .toList();
   }
 }
+
 
 // ------------------ ROLE API ------------------
 class RoleApi {
@@ -657,6 +770,8 @@ class PasswordApi {
     }
   }
 }
+
+  
 
 
 // -------------------- API Singleton --------------------

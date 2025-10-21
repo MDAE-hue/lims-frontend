@@ -128,14 +128,21 @@ class _ReportScreenState extends State<ReportScreen> {
                       ),
                       const SizedBox(width: 8),
                       ElevatedButton(
-                        onPressed: () {
-                          Navigator.push(
+                        onPressed: () async {
+                          final result = await Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (context) => ReportReviewScreen(report: report),
                             ),
                           );
+
+                            // Jika result == true (berhasil simpan review), refresh data laporan
+                            if (result == true) {
+                            fetchReports(); // panggil ulang fungsi untuk ambil data terbaru
+                            }
+
                         },
+
                         style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
                         child: const Text('Review'),
                       ),

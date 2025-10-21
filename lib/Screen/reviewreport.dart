@@ -40,63 +40,56 @@ class _ReportReviewScreenState extends State<ReportReviewScreen> {
     }
   }
 
- Future<void> _submitReview() async {
-  if (_selectedSampler == null || _selectedAnalyst == null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Pilih Sampler dan Analyst terlebih dahulu")),
-    );
-    return;
+  Future<void> _submitReview() async {
+    if (_selectedSampler == null || _selectedAnalyst == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Pilih Sampler dan Analyst terlebih dahulu")),
+      );
+      return;
+    }
+
+    setState(() => _saving = true);
+
+    // Payload sesuai dengan backend (takeAction)
+    final payload = {
+      "sampler_id": _selectedSampler!.id,
+      "analyst_id": _selectedAnalyst!.id,
+      "remark": "Reviewed and assigned",
+      "notes": "Report diterima dan sedang diproses"
+    };
+
+    print("Submitting review (take-action): $payload");
+
+    try {
+      final success = await API.reports.takeAction(widget.report.id, payload);
+
+      if (!mounted) return;
+
+      if (success) {
+        setState(() {
+          widget.report.raw?['sampler_name'] = _selectedSampler!.name;
+          widget.report.raw?['analyst_name'] = _selectedAnalyst!.name;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Report berhasil direview dan di-assign")),
+        );
+
+        Navigator.pop(context, true);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Gagal menyimpan review")),
+        );
+      }
+    } catch (e) {
+      print("Error take action: $e");
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Terjadi kesalahan saat menyimpan")),
+      );
+    } finally {
+      setState(() => _saving = false);
+    }
   }
-
-  setState(() => _saving = true);
-
-  // Sesuaikan nama field dengan backend
-  final payload = {
-    "sampler": _selectedSampler!.id,   // backend expects 'sampler'
-    "analyst": _selectedAnalyst!.id,   // backend expects 'analyst'
-    "status_id": 2,                     // ubah status sesuai kebutuhan
-  };
-
-  print("Submitting review: $payload"); // debug, bisa cek di console
-
-  try {
-    // update report via API
-    final updatedReport = await API.reports.update(widget.report.id, payload);
-
-    if (!mounted) return;
-
-    // update local state agar sampler & analyst muncul
-    setState(() {
-      widget.report.raw?['sampler_name'] = _selectedSampler!.name;
-      widget.report.raw?['analyst_name'] = _selectedAnalyst!.name;
-      widget.report.raw?['sampler_user'] = {
-        "id": _selectedSampler!.id,
-        "name": _selectedSampler!.name,
-      };
-      widget.report.raw?['analyst_user'] = {
-        "id": _selectedAnalyst!.id,
-        "name": _selectedAnalyst!.name,
-      };
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Report berhasil direview")),
-    );
-
-    // bisa langsung pop dengan true jika ingin menandakan update berhasil
-    Navigator.pop(context, true);
-  } catch (e) {
-    print("Gagal review: $e");
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Gagal menyimpan review")),
-    );
-  } finally {
-    setState(() => _saving = false);
-  }
-}
-
-
-
 
   @override
   Widget build(BuildContext context) {
