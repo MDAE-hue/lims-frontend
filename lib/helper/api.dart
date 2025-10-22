@@ -84,6 +84,7 @@ class Report {
     this.location,
     this.departmentId,
     this.department,
+    this.statusId,
     this.status,
     this.raw,
     this.createdAt,
@@ -96,6 +97,7 @@ class Report {
     location: json['location'],
     departmentId: json['department_id'],
     department: json['department'],
+    statusId: json['status_id'], 
     status: json['status'],
     raw: json,
     createdAt: json['created_at'] != null
@@ -151,8 +153,8 @@ class LookupItem {
 // -------------------- Config --------------------
 // const String BASE_URL = "http://127.0.0.1:8000/api";
 // const String BASE_URL = "http://10.0.2.2:8000/api";
-// const String BASE_URL = "http://10.143.69.190:8000/api";
-const String BASE_URL = "http://192.168.90.5:8000/api";
+const String BASE_URL = "http://192.168.90.231:8000/api";
+// const String BASE_URL = "http://192.168.90.231:8000/api";
 
 
 

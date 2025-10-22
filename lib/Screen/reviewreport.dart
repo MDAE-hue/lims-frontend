@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../helper/api.dart';
 
 class ReportReviewScreen extends StatefulWidget {
@@ -16,22 +17,35 @@ class _ReportReviewScreenState extends State<ReportReviewScreen> {
   List<User> _analysts = [];
   User? _selectedSampler;
   User? _selectedAnalyst;
+  int? _departmentId; // id departemen user login
 
   @override
   void initState() {
     super.initState();
-    _loadUsers();
+    _loadDepartmentAndUsers();
   }
 
-  Future<void> _loadUsers() async {
+  Future<void> _loadDepartmentAndUsers() async {
     setState(() => _loading = true);
+
     try {
+      final prefs = await SharedPreferences.getInstance();
+      _departmentId = prefs.getInt("departmentId"); // ambil dari login
+
       final users = await API.users.list();
+
       setState(() {
-        _samplers =
-            users.where((u) => u.roles?.contains("Sampler") ?? false).toList();
-        _analysts =
-            users.where((u) => u.roles?.contains("Analyst") ?? false).toList();
+        _samplers = users
+            .where((u) =>
+                (u.roles?.contains("Sampler") ?? false) &&
+                u.departmentId == _departmentId)
+            .toList();
+
+        _analysts = users
+            .where((u) =>
+                (u.roles?.contains("Analyst") ?? false) &&
+                u.departmentId == _departmentId)
+            .toList();
       });
     } catch (e) {
       print("Gagal load user: $e");
@@ -50,7 +64,6 @@ class _ReportReviewScreenState extends State<ReportReviewScreen> {
 
     setState(() => _saving = true);
 
-    // Payload sesuai dengan backend (takeAction)
     final payload = {
       "sampler_id": _selectedSampler!.id,
       "analyst_id": _selectedAnalyst!.id,

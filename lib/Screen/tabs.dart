@@ -1,10 +1,13 @@
-// TabsScreen.dart
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:async';
+
 import 'lab_task/lab_task_tab.dart';
 import 'user.dart';
 import './report.dart';
 import 'settings.dart';
 import 'dashboard.dart';
+import '../auth/login.dart';
 
 class TabsScreen extends StatefulWidget {
   final int roleId; // 1: Sampler, 2: Analyst, 3: Superintendent, 4: Admin, 5: User, 6: Manager
@@ -17,83 +20,135 @@ class TabsScreen extends StatefulWidget {
 
 class _TabsScreenState extends State<TabsScreen> with TickerProviderStateMixin {
   int _currentIndex = 2;
-
   late final List<Widget> _allTabs;
+  Timer? _logoutTimer;
 
   @override
   void initState() {
     super.initState();
+
     _allTabs = [
-      const ReportScreen(), // langsung pakai ReportScreen
+      const ReportScreen(),
       LabTaskTab(roleId: widget.roleId),
-      const DashboardTab(), 
-      const UsersTabPlaceholder(), // placeholder untuk navigasi ke UserScreen
+      const DashboardTab(),
+      const UsersTabPlaceholder(),
       const SettingsScreen(),
     ];
+
+    _startLogoutTimer();
   }
 
-  // Role-based tabs
-  // Role-based tabs
-List<Widget> get _tabsForRole {
-  switch (widget.roleId) {
-    case 1: // Sampler
-      return [_allTabs[0], _allTabs[1], _allTabs[2], _allTabs[4]];
-    case 2: // Analyst
-      return [_allTabs[0], _allTabs[1], _allTabs[2], _allTabs[4]];
-    case 3: // Superintendent
-    return [_allTabs[0], _allTabs[1], _allTabs[2], _allTabs[4]]; 
-    case 6: // Manager
-      return [_allTabs[0], _allTabs[1], _allTabs[2], _allTabs[4]]; 
-      // Reports, LabTask, Dashboard, Settings
-    case 4: // Admin
-      return _allTabs; // semua tab
-    case 5: // User
-    default:
-      return [_allTabs[2], _allTabs[0], _allTabs[4]]; 
-      // Dashboard, Reports, Settings
+  /// Memulai timer auto logout selama 60 menit
+  void _startLogoutTimer() {
+    _logoutTimer?.cancel();
+    _logoutTimer = Timer(const Duration(minutes: 60), _autoLogout);
   }
-}
 
-List<BottomNavigationBarItem> get _navItems {
-  switch (widget.roleId) {
-    case 1:
-    case 2:
-    case 3:
-    case 6:
-      return [
-        const BottomNavigationBarItem(icon: Icon(Icons.task), label: 'Reports'),
-        const BottomNavigationBarItem(icon: Icon(Icons.science), label: 'Lab Task'),
-        const BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Dashboard'),
-        const BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
-      ];
-    case 4: // Admin
-      return [
-        const BottomNavigationBarItem(icon: Icon(Icons.task), label: 'Reports'),
-        const BottomNavigationBarItem(icon: Icon(Icons.science), label: 'Lab Task'),
-        const BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Dashboard'),
-        const BottomNavigationBarItem(icon: Icon(Icons.people), label: 'Users'),
-        const BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
-      ];
-    case 5:
-    default:
-      return [
-        const BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Dashboard'),
-        const BottomNavigationBarItem(icon: Icon(Icons.task), label: 'Reports'),
-        const BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
-      ];
+  /// Fungsi logout otomatis
+  void _autoLogout() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+
+    if (mounted) {
+      showDialog(
+        context: context,
+        barrierDismissible: false, // tidak bisa klik di luar
+        builder: (_) => WillPopScope(
+          onWillPop: () async => false, // tombol back dinonaktifkan
+          child: AlertDialog(
+            title: const Text("Session Berakhir"),
+            content: const Text(
+                "Waktu login Anda telah habis. Silakan login kembali."),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(context); // tutup dialog
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(builder: (_) => const LoginScreen()),
+                  );
+                },
+                child: const Text("OK"),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
   }
-}
 
+  @override
+  void dispose() {
+    _logoutTimer?.cancel();
+    super.dispose();
+  }
+
+  // ------------------ Role-based tabs ------------------
+  List<Widget> get _tabsForRole {
+    switch (widget.roleId) {
+      case 1: // Sampler
+      case 2: // Analyst
+      case 3: // Superintendent
+      case 6: // Manager
+        return [_allTabs[0], _allTabs[1], _allTabs[2], _allTabs[4]];
+      case 4: // Admin
+        return _allTabs;
+      case 5: // User biasa
+      default:
+        return [_allTabs[2], _allTabs[0], _allTabs[4]];
+    }
+  }
+
+  List<BottomNavigationBarItem> get _navItems {
+    switch (widget.roleId) {
+      case 1:
+      case 2:
+      case 3:
+      case 6:
+        return [
+          const BottomNavigationBarItem(
+              icon: Icon(Icons.task), label: 'Reports'),
+          const BottomNavigationBarItem(
+              icon: Icon(Icons.science), label: 'Lab Task'),
+          const BottomNavigationBarItem(
+              icon: Icon(Icons.dashboard), label: 'Dashboard'),
+          const BottomNavigationBarItem(
+              icon: Icon(Icons.settings), label: 'Settings'),
+        ];
+      case 4: // Admin
+        return [
+          const BottomNavigationBarItem(
+              icon: Icon(Icons.task), label: 'Reports'),
+          const BottomNavigationBarItem(
+              icon: Icon(Icons.science), label: 'Lab Task'),
+          const BottomNavigationBarItem(
+              icon: Icon(Icons.dashboard), label: 'Dashboard'),
+          const BottomNavigationBarItem(
+              icon: Icon(Icons.people), label: 'Users'),
+          const BottomNavigationBarItem(
+              icon: Icon(Icons.settings), label: 'Settings'),
+        ];
+      case 5:
+      default:
+        return [
+          const BottomNavigationBarItem(
+              icon: Icon(Icons.dashboard), label: 'Dashboard'),
+          const BottomNavigationBarItem(
+              icon: Icon(Icons.task), label: 'Reports'),
+          const BottomNavigationBarItem(
+              icon: Icon(Icons.settings), label: 'Settings'),
+        ];
+    }
+  }
 
   final Color activeColor = const Color(0xFF2E7D32);
   final Color inactiveColor = Colors.grey;
 
   @override
   Widget build(BuildContext context) {
-    // Ambil tab yang sesuai role
     Widget currentTab = _tabsForRole[_currentIndex];
 
-    // Admin klik Users, tampilkan UserScreen
+    // Khusus Admin: tab ke-3 adalah UserScreen
     if (widget.roleId == 4 && _currentIndex == 3) {
       currentTab = const UserScreen();
     }
@@ -122,6 +177,7 @@ List<BottomNavigationBarItem> get _navItems {
           setState(() {
             _currentIndex = index;
           });
+          _startLogoutTimer(); // reset timer setiap kali navigasi
         },
         backgroundColor: Colors.white,
         type: BottomNavigationBarType.fixed,
@@ -131,17 +187,14 @@ List<BottomNavigationBarItem> get _navItems {
 }
 
 // -------------------- Tabs lain --------------------
-
 class DashboardTab extends StatelessWidget {
   const DashboardTab({super.key});
   @override
   Widget build(BuildContext context) {
-    // Panggil DashboardScreen asli
     return DashboardScreen();
   }
 }
 
-// Placeholder untuk Users tab (diganti langsung dengan UserScreen kalau admin)
 class UsersTabPlaceholder extends StatelessWidget {
   const UsersTabPlaceholder({super.key});
   @override

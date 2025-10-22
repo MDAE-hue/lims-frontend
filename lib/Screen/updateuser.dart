@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import '../../helper/api.dart';
+import '../helper/api.dart'; // sesuaikan path
+import '../helper/api.dart' as api;
 
 class EditUserScreen extends StatefulWidget {
-  final int userId;
-  const EditUserScreen({Key? key, required this.userId}) : super(key: key);
+  final User user;
+  const EditUserScreen({super.key, required this.user});
 
   @override
   State<EditUserScreen> createState() => _EditUserScreenState();
@@ -11,164 +12,163 @@ class EditUserScreen extends StatefulWidget {
 
 class _EditUserScreenState extends State<EditUserScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailCtrl = TextEditingController();
-  final _nameCtrl = TextEditingController();
 
-  List<dynamic> _departments = [];
-  List<dynamic> _roles = [];
+  final TextEditingController _nameCtrl = TextEditingController();
+  final TextEditingController _emailCtrl = TextEditingController();
+  final TextEditingController _npkCtrl = TextEditingController();
+  final TextEditingController _jobCtrl = TextEditingController();
+  final TextEditingController _passwordCtrl = TextEditingController();
+
   int? _selectedDepartment;
+  int? _selectedSuperior;
   List<int> _selectedRoleIds = [];
-  bool _loading = false;
+
+  List<LookupItem> _departments = [];
+  List<User> _superiors = [];
+  List<LookupItem> _roles = [];
+
+  bool loading = true;
 
   @override
   void initState() {
     super.initState();
-    _loadDropdownData();
-    _loadUser();
+    _loadData();
   }
 
-  Future<void> _loadDropdownData() async {
+  Future<void> _loadData() async {
     try {
-      final deps = await API.departments.list();
+      // Set nilai awal dari user
+      _nameCtrl.text = widget.user.name;
+      _emailCtrl.text = widget.user.email ?? '';
+
+      _selectedDepartment = widget.user.departmentId;
+
+      _selectedRoleIds = List<int>.from(widget.user.rolesIds);
+
+      // Ambil dropdown
+      final depts = await API.departments.list();
       final roles = await API.roles.list();
+      final superiors = await API.users.list();
+
       setState(() {
-        _departments = deps ?? [];
-        _roles = roles ?? [];
+        _departments = depts;
+        _roles = roles;
+        _superiors = superiors;
+        loading = false;
       });
     } catch (e) {
-      print("Gagal ambil data dropdown: $e");
+      print("Gagal load data: $e");
+      setState(() => loading = false);
     }
   }
-
- Future<void> _loadUser() async {
-  setState(() => _loading = true);
-  try {
-    final user = await API.users.detail(widget.userId);
-    if (user != null) {
-      _emailCtrl.text = user.email ?? '';
-      _nameCtrl.text = user.name ?? '';
-      _selectedDepartment = user.departmentId;
-      _selectedRoleIds = user.rolesIds ?? [];
-    }
-  } catch (e) {
-    print("Gagal ambil data user: $e");
-  } finally {
-    setState(() => _loading = false);
-  }
-}
-
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _loading = true);
+
+    final body = {
+      'name': _nameCtrl.text,
+      'email': _emailCtrl.text,
+      'npk': int.tryParse(_npkCtrl.text),
+      'job_title': _jobCtrl.text,
+      'password': _passwordCtrl.text.isEmpty ? null : _passwordCtrl.text,
+      'department_id': _selectedDepartment,
+      'superior_id': _selectedSuperior,
+      'roles': _selectedRoleIds,
+    };
 
     try {
-      final payload = {
-  "email": _emailCtrl.text.trim(),
-  "name": _nameCtrl.text.trim(),
-  "department_id": _selectedDepartment,
-  "roles": _selectedRoleIds,
-};
-
-
-      await API.users.update(widget.userId, payload);
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("✅ User berhasil diperbarui"),
-            backgroundColor: Colors.green,
-          ),
-        );
-        Navigator.pop(context, true);
-      }
+      await API.users.update(widget.user.id, body);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text("User berhasil diupdate")));
+      Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text("❌ Gagal memperbarui user: $e"),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    } finally {
-      setState(() => _loading = false);
+      print("Gagal update user: $e");
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text("Gagal update user")));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (loading) return const Center(child: CircularProgressIndicator());
+
     return Scaffold(
-      appBar:
-          AppBar(title: const Text("Edit User"), backgroundColor: Colors.green),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  children: [
-                    TextFormField(
-                      controller: _emailCtrl,
-                      decoration: const InputDecoration(labelText: "Email"),
-                      validator: (v) => v == null || v.isEmpty
-                          ? "Email wajib diisi"
-                          : null,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _nameCtrl,
-                      decoration: const InputDecoration(labelText: "Nama"),
-                      validator: (v) => v == null || v.isEmpty
-                          ? "Nama wajib diisi"
-                          : null,
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<int>(
-                      value: _selectedDepartment,
-                      decoration:
-                          const InputDecoration(labelText: "Departemen"),
-                      items: _departments.map((d) {
-                        final id = d['id'] is String
-                            ? int.tryParse(d['id'])
-                            : d['id'];
-                        return DropdownMenuItem<int>(
-                          value: id,
-                          child: Text(d['name'] ?? ''),
-                        );
-                      }).toList(),
-                      onChanged: (v) => setState(() => _selectedDepartment = v),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text("Roles"),
-                    ..._roles.map((r) {
-                      final id = r['id'] is String
-                          ? int.tryParse(r['id'])
-                          : r['id'];
-                      return CheckboxListTile(
-                        value: id != null && _selectedRoleIds.contains(id),
-                        onChanged: (checked) {
-                          if (id == null) return;
-                          setState(() {
-                            if (checked == true) _selectedRoleIds.add(id);
-                            else _selectedRoleIds.remove(id);
-                          });
-                        },
-                        title: Text(r['name'] ?? ''),
-                      );
-                    }).toList(),
-                    const SizedBox(height: 20),
-                    ElevatedButton(
-                      onPressed: _loading ? null : _submit,
-                      child: _loading
-                          ? const CircularProgressIndicator(color: Colors.white)
-                          : const Text("Perbarui"),
-                    )
-                  ],
-                ),
+      appBar: AppBar(title: Text("Edit User")),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            children: [
+              TextFormField(
+                controller: _nameCtrl,
+                decoration: InputDecoration(labelText: "Nama"),
+                validator: (v) => v!.isEmpty ? "Nama wajib diisi" : null,
               ),
-            ),
+              TextFormField(
+                controller: _emailCtrl,
+                decoration: InputDecoration(labelText: "Email"),
+                validator: (v) => v!.isEmpty ? "Email wajib diisi" : null,
+              ),
+              TextFormField(
+                controller: _npkCtrl,
+                decoration: InputDecoration(labelText: "NPK"),
+              ),
+              TextFormField(
+                controller: _jobCtrl,
+                decoration: InputDecoration(labelText: "Job Title"),
+              ),
+              TextFormField(
+                controller: _passwordCtrl,
+                decoration: InputDecoration(labelText: "Password (kosongkan jika tidak ingin diubah)"),
+                obscureText: true,
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<int>(
+                value: _selectedDepartment,
+                decoration: InputDecoration(labelText: "Department"),
+                items: _departments
+                    .map((d) => DropdownMenuItem<int>(
+                          value: d.id,
+                          child: Text(d.name),
+                        ))
+                    .toList(),
+                onChanged: (v) => setState(() => _selectedDepartment = v),
+              ),
+              DropdownButtonFormField<int>(
+                value: _selectedSuperior,
+                decoration: InputDecoration(labelText: "Superior"),
+                items: _superiors
+                    .map((u) => DropdownMenuItem<int>(
+                          value: u.id,
+                          child: Text(u.name),
+                        ))
+                    .toList(),
+                onChanged: (v) => setState(() => _selectedSuperior = v),
+              ),
+              const SizedBox(height: 16),
+              Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text("Roles", style: TextStyle(fontWeight: FontWeight.bold))),
+              ..._roles.map((role) {
+                final selected = _selectedRoleIds.contains(role.id);
+                return CheckboxListTile(
+                  title: Text(role.name),
+                  value: selected,
+                  onChanged: (checked) {
+                    setState(() {
+                      if (checked == true) _selectedRoleIds.add(role.id);
+                      else _selectedRoleIds.remove(role.id);
+                    });
+                  },
+                );
+              }).toList(),
+              const SizedBox(height: 16),
+              ElevatedButton(onPressed: _submit, child: Text("Update User")),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

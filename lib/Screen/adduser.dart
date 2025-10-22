@@ -81,7 +81,7 @@ if (res != null) {
   ScaffoldMessenger.of(context).showSnackBar(
     const SnackBar(content: Text("User created successfully")),
   );
-  Navigator.pop(context);
+  Navigator.pop(context, true);
 }
 
     } catch (e) {
@@ -177,10 +177,23 @@ items: superiors.map<DropdownMenuItem<int>>((u) {
                       );
                     }),
                     const SizedBox(height: 20),
-                    ElevatedButton(
-                      onPressed: loading ? null : createUser,
-                      child: const Text("Create User"),
-                    ),
+                    Center(
+  child: ElevatedButton(
+    style: ElevatedButton.styleFrom(
+      backgroundColor: Colors.green, // hijau
+      padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 15),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+      ),
+    ),
+    onPressed: loading ? null : createUser,
+    child: const Text(
+      "Create User",
+      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+    ),
+  ),
+),
+
                   ],
                 ),
               ),

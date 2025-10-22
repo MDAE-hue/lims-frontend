@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../helper/api.dart';
 import './tambahreport.dart';
 import './detailreport.dart';
-import './reviewreport.dart'; // pastikan ini import benar
+import './reviewreport.dart';
 
 class ReportScreen extends StatefulWidget {
   const ReportScreen({super.key});
@@ -16,7 +16,16 @@ class ReportScreen extends StatefulWidget {
 class _ReportScreenState extends State<ReportScreen> {
   bool loading = true;
   List<Report> reports = [];
+  List<Report> filteredReports = [];
   List<String> userRoles = [];
+  List<int>? selectedStatusIds; // null = semua
+
+  // Mapping status ID sesuai database kamu
+  final statusIds = {
+    "proses": [1, 2, 3, 4, 5],
+    "selesai": [6],
+    "ditolak": [7],
+  };
 
   bool hasRole(String role) => userRoles.contains(role);
 
@@ -41,19 +50,57 @@ class _ReportScreenState extends State<ReportScreen> {
   }
 
   Future<void> fetchReports() async {
-    setState(() => loading = true);
-    try {
-      final data = await API.reports.list();
-      setState(() => reports = data.cast<Report>());
-    } catch (e) {
-      print("Gagal ambil data report: $e");
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Gagal memuat data report")),
-      );
-    } finally {
-      setState(() => loading = false);
-    }
+  setState(() => loading = true);
+  try {
+    final data = await API.reports.list();
+    print("=== Data dari API ===");
+    print(data); // 🧩 tambahkan ini
+    setState(() {
+      reports = data.cast<Report>();
+      filterReports();
+    });
+  } catch (e) {
+    print("Gagal ambil data report: $e");
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Gagal memuat data report")),
+    );
+  } finally {
+    setState(() => loading = false);
   }
+}
+
+
+void filterReports() {
+  if (selectedStatusIds == null) {
+    filteredReports = List.from(reports);
+  } else {
+    filteredReports = reports.where((r) {
+      int? id;
+
+      // Debug: lihat isi statusId setiap report
+      print("Status ID mentah: ${r.statusId} (${r.statusId.runtimeType})");
+
+      if (r.statusId is String) {
+        id = int.tryParse(r.statusId as String);
+      } else if (r.statusId is int) {
+        id = r.statusId;
+      }
+
+      // Debug: cek apakah lolos filter
+      final match = id != null && selectedStatusIds!.contains(id);
+      print("Report ${r.noReport} => id=$id, match=$match");
+
+      return match;
+    }).toList();
+  }
+
+  print("=== Filter selesai, jumlah data: ${filteredReports.length} ===");
+  setState(() {});
+}
+
+
+
+
 
   Future<void> updateReportStatus(int reportId, int statusId) async {
     try {
@@ -70,6 +117,48 @@ class _ReportScreenState extends State<ReportScreen> {
     }
   }
 
+  Widget buildFilterButtons() {
+    final filters = [
+      {"label": "Semua", "status": null},
+      {"label": "Proses", "ids": statusIds["proses"]},
+      {"label": "Selesai", "ids": statusIds["selesai"]},
+      {"label": "Ditolak", "ids": statusIds["ditolak"]},
+    ];
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      color: const Color(0xFFEFEFEF),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: filters.map((f) {
+            final ids = f["ids"] as List<int>?;
+            final isActive = selectedStatusIds == ids ||
+                (selectedStatusIds == null && ids == null);
+
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: ChoiceChip(
+                label: Text(f["label"] as String),
+                selected: isActive,
+                selectedColor: const Color(0xFF1E7D3E),
+                labelStyle: TextStyle(
+                  color: isActive ? Colors.white : Colors.black,
+                ),
+                onSelected: (_) {
+                  setState(() {
+                    selectedStatusIds = ids;
+                  });
+                  filterReports();
+                },
+              ),
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
   Widget reportCard(Report report) {
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
@@ -81,9 +170,12 @@ class _ReportScreenState extends State<ReportScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(report.noReport, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                Text(report.noReport,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 16)),
                 const SizedBox(height: 6),
-                Text("Requester: ${report.requestedByName}", style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text("Requester: ${report.requestedByName}",
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 4),
                 Text("Location: ${report.location ?? '-'}"),
                 const SizedBox(height: 2),
@@ -93,7 +185,7 @@ class _ReportScreenState extends State<ReportScreen> {
                 Text("Analyst: ${report.analystName}"),
                 const SizedBox(height: 8),
 
-                // tombol Reject & Review → hanya Admin/Superintendent & status requested
+                // Tombol untuk Admin atau Superintendent saat status 'requested'
                 if (report.statusName.toLowerCase() == 'requested' &&
                     (hasRole('Admin') || hasRole('Superintendent')))
                   Row(
@@ -104,15 +196,19 @@ class _ReportScreenState extends State<ReportScreen> {
                             context: context,
                             builder: (context) => AlertDialog(
                               title: const Text('Konfirmasi Penolakan'),
-                              content: const Text('Apakah Anda yakin ingin menolak report ini?'),
+                              content: const Text(
+                                  'Apakah Anda yakin ingin menolak report ini?'),
                               actions: [
                                 TextButton(
-                                  onPressed: () => Navigator.pop(context, false),
+                                  onPressed: () =>
+                                      Navigator.pop(context, false),
                                   child: const Text('Batal'),
                                 ),
                                 ElevatedButton(
-                                  onPressed: () => Navigator.pop(context, true),
-                                  style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                                  onPressed: () =>
+                                      Navigator.pop(context, true),
+                                  style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.red),
                                   child: const Text('Ya, Tolak'),
                                 ),
                               ],
@@ -123,7 +219,8 @@ class _ReportScreenState extends State<ReportScreen> {
                             await updateReportStatus(report.id, 7);
                           }
                         },
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red),
                         child: const Text('Reject'),
                       ),
                       const SizedBox(width: 8),
@@ -132,53 +229,55 @@ class _ReportScreenState extends State<ReportScreen> {
                           final result = await Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) => ReportReviewScreen(report: report),
+                              builder: (context) =>
+                                  ReportReviewScreen(report: report),
                             ),
                           );
-
-                            // Jika result == true (berhasil simpan review), refresh data laporan
-                            if (result == true) {
-                            fetchReports(); // panggil ulang fungsi untuk ambil data terbaru
-                            }
-
+                          if (result == true) {
+                            fetchReports();
+                          }
                         },
-
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green),
                         child: const Text('Review'),
                       ),
                     ],
                   ),
 
                 const SizedBox(height: 8),
-
-                // tombol View → SELALU MUNCUL
                 ElevatedButton(
                   onPressed: () {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => ReportDetailScreen(reportId: report.id),
+                        builder: (context) =>
+                            ReportDetailScreen(reportId: report.id),
                       ),
                     );
                   },
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
+                  style:
+                      ElevatedButton.styleFrom(backgroundColor: Colors.blue),
                   child: const Text('View'),
                 ),
               ],
             ),
           ),
           Positioned(
-            top: 8,
-            right: 8,
+            top: 12,
+            right: 12,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
                 color: _statusColor(report.statusName),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
                 report.statusName,
-                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold),
               ),
             ),
           ),
@@ -206,33 +305,42 @@ class _ReportScreenState extends State<ReportScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-  centerTitle: true,
-  title: const Text("Report"),
-  backgroundColor: const Color(0xFF1E7D3E), // warna hijau KPI
-  foregroundColor: Colors.white,           // teks dan ikon berwarna putih agar kontras
-),
-
-      body: loading
-          ? const Center(child: CircularProgressIndicator())
-          : reports.isEmpty
-              ? const Center(child: Text("Tidak ada report"))
-              : RefreshIndicator(
-                  onRefresh: fetchReports,
-                  child: ListView.builder(
-                    itemCount: reports.length,
-                    itemBuilder: (context, index) => reportCard(reports[index]),
-                  ),
-                ),
+        centerTitle: true,
+        title: const Text("Report"),
+        backgroundColor: const Color(0xFF1E7D3E),
+        foregroundColor: Colors.white,
+      ),
+      body: Column(
+        children: [
+          buildFilterButtons(),
+          Expanded(
+            child: loading
+                ? const Center(child: CircularProgressIndicator())
+                : filteredReports.isEmpty
+                    ? const Center(child: Text("Tidak ada report"))
+                    : RefreshIndicator(
+                        onRefresh: fetchReports,
+                        child: ListView.builder(
+                          itemCount: filteredReports.length,
+                          itemBuilder: (context, index) =>
+                              reportCard(filteredReports[index]),
+                        ),
+                      ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
           final result = await Navigator.push(
             context,
-            MaterialPageRoute(builder: (context) => const ReportAddScreen()),
+            MaterialPageRoute(
+                builder: (context) => const ReportAddScreen()),
           );
           if (result == true) {
             fetchReports();
           }
         },
+        backgroundColor: const Color(0xFF1E7D3E),
         child: const Icon(Icons.add),
       ),
     );
