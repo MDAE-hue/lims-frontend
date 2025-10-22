@@ -8,45 +8,44 @@ class SettingsScreen extends StatelessWidget {
 
   // Fungsi logout
   Future<void> _logout(BuildContext context) async {
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.remove('token');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('token');
 
-  // Tampilkan dialog berhasil logout
-  showDialog(
-    context: context,
-    barrierDismissible: false, // tidak bisa ditutup dengan klik di luar
-    builder: (context) => AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      title: const Text(
-        'Logout Berhasil',
-        style: TextStyle(fontWeight: FontWeight.bold),
-      ),
-      content: const Text(
-        'Anda telah berhasil logout dari aplikasi.',
-        textAlign: TextAlign.justify,
-      ),
-      actions: [
-        TextButton(
-          onPressed: () {
-            Navigator.of(context).pop(); // tutup dialog
-            Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute(builder: (_) => const LoginScreen()),
-              (route) => false,
-            );
-          },
-          child: const Text(
-            'OK',
-            style: TextStyle(
-              color: Color(0xFF1E7D3E), // warna hijau KPI biar konsisten
-              fontWeight: FontWeight.bold,
+    // Tampilkan dialog berhasil logout
+    showDialog(
+      context: context,
+      barrierDismissible: false, // tidak bisa ditutup dengan klik di luar
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        title: const Text(
+          'Logout Berhasil',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        content: const Text(
+          'Anda telah berhasil logout dari aplikasi.',
+          textAlign: TextAlign.justify,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).pop(); // tutup dialog
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(builder: (_) => const LoginScreen()),
+                (route) => false,
+              );
+            },
+            child: const Text(
+              'OK',
+              style: TextStyle(
+                color: Color(0xFF1E7D3E), // warna hijau KPI
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
-        ),
-      ],
-    ),
-  );
-}
-
+        ],
+      ),
+    );
+  }
 
   // Modal Tentang Aplikasi
   void _showAboutApp(BuildContext context) {
@@ -73,24 +72,15 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  // Navigasi ke halaman Ganti Password
-  void _goToChangePassword(BuildContext context) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const ChangePasswordScreen()),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-  centerTitle: true,
-  title: const Text("Settings"),
-  backgroundColor: const Color(0xFF1E7D3E), // warna hijau KPI
-  foregroundColor: Colors.white,           // teks dan ikon berwarna putih agar kontras
-),
-
+        centerTitle: true,
+        title: const Text("Settings"),
+        backgroundColor: const Color(0xFF1E7D3E),
+        foregroundColor: Colors.white,
+      ),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -107,13 +97,6 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 20),
-
-            // Menu Ganti Password
-            ListTile(
-              leading: const Icon(Icons.lock_reset),
-              title: const Text("Ganti Password"),
-              onTap: () => _goToChangePassword(context),
-            ),
 
             // Menu Tentang Aplikasi
             ListTile(
