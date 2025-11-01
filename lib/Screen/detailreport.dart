@@ -114,7 +114,20 @@ ElevatedButton.icon(
   },
 ),
 
+ const SizedBox(height: 10),
 
+  // ✅ Tombol Print CoA -> direct ke detail_print.dart
+  ElevatedButton.icon(
+    icon: const Icon(Icons.print),
+    label: const Text("Print Laporan CoA"),
+    onPressed: () {
+      Navigator.pushNamed(
+        context,
+        '/detail-print',   // route menuju detail_print.dart
+        arguments: widget.reportId,
+      );
+    },
+  ),
 
                     ],
                   ),

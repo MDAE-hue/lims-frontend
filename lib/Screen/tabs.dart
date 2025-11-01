@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
-
 import 'lab_task/lab_task_tab.dart';
 import 'user.dart';
 import './report.dart';
@@ -95,7 +94,7 @@ class _TabsScreenState extends State<TabsScreen> with TickerProviderStateMixin {
         return _allTabs;
       case 5: // User biasa
       default:
-        return [_allTabs[2], _allTabs[0], _allTabs[4]];
+        return [_allTabs[0], _allTabs[2], _allTabs[4]];
     }
   }
 
@@ -131,10 +130,11 @@ class _TabsScreenState extends State<TabsScreen> with TickerProviderStateMixin {
       case 5:
       default:
         return [
-          const BottomNavigationBarItem(
-              icon: Icon(Icons.dashboard), label: 'Dashboard'),
+
           const BottomNavigationBarItem(
               icon: Icon(Icons.task), label: 'Reports'),
+          const BottomNavigationBarItem(
+              icon: Icon(Icons.dashboard), label: 'Dashboard'),
           const BottomNavigationBarItem(
               icon: Icon(Icons.settings), label: 'Settings'),
         ];

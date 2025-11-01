@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'Screen/splash.dart';
+import 'Screen/detail_print.dart'; // import screen detail print
+
 void main() {
   runApp(const MyApp());
 }
@@ -15,7 +17,19 @@ class MyApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
       ),
       debugShowCheckedModeBanner: false,
-      home: SplashScreen(), // <-- langsung ke login screen
+      home: const SplashScreen(),
+      routes: {
+        '/detail-print': (context) {
+          final args = ModalRoute.of(context)!.settings.arguments;
+          if (args is int) {
+            return DetailPrintScreen(reportId: args);
+          } else {
+            return const Scaffold(
+              body: Center(child: Text('No report ID provided')),
+            );
+          }
+        },
+      },
     );
   }
 }

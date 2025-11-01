@@ -17,6 +17,11 @@ class User {
   String? departmentName;
   List<int>? _roleIds; // simpan ID role jika tersedia dari API
 
+  // --- tambahan field yang dibutuhkan oleh updateuser.dart ---
+  int? npk;
+  String? jobTitle;
+  int? superiorId; // opsional: kalau backend mengirim superior_id
+
   User({
     required this.id,
     required this.name,
@@ -25,6 +30,9 @@ class User {
     this.departmentId,
     this.departmentName,
     List<int>? roleIds,
+    this.npk,
+    this.jobTitle,
+    this.superiorId,
   }) : _roleIds = roleIds;
 
   factory User.fromJson(Map<String, dynamic> json) {
@@ -50,6 +58,23 @@ class User {
       }
     }
 
+    // parse npk (bisa int atau string)
+    int? parsedNpk;
+    if (json.containsKey('npk') && json['npk'] != null) {
+      if (json['npk'] is int) parsedNpk = json['npk'] as int;
+      else parsedNpk = int.tryParse(json['npk'].toString());
+    }
+
+    // parse job_title (beberapa API pakai job_title)
+    String? parsedJobTitle = json['job_title'] ?? json['jobTitle'];
+
+    // parse superior_id jika ada
+    int? parsedSuperiorId;
+    if (json.containsKey('superior_id') && json['superior_id'] != null) {
+      if (json['superior_id'] is int) parsedSuperiorId = json['superior_id'] as int;
+      else parsedSuperiorId = int.tryParse(json['superior_id'].toString());
+    }
+
     return User(
       id: json['id'],
       name: json['name'],
@@ -58,12 +83,16 @@ class User {
       departmentId: json['department_id'],
       departmentName: deptName,
       roleIds: parsedRoleIds,
+      npk: parsedNpk,
+      jobTitle: parsedJobTitle,
+      superiorId: parsedSuperiorId,
     );
   }
 
   // ✅ Getter baru agar tidak error saat diakses
   List<int> get rolesIds => _roleIds ?? [];
 }
+
 
 class Report {
   int id;
@@ -151,13 +180,10 @@ class LookupItem {
 
 
 // -------------------- Config --------------------
-// const String BASE_URL = "http://127.0.0.1:8000/api";
-// const String BASE_URL = "http://10.0.2.2:8000/api";
-const String BASE_URL = "http://192.168.91.254:8000/api";
-// const String BASE_URL = "http://192.168.90.231:8000/api";
-
-
-
+// const String BASE_URL = "http://10.249.103.190:8000/api";
+const String BASE_URL = "http://10.0.2.2:8000/api";
+// const String BASE_URL = "http://localhost:8000/api";
+// const String BASE_URL = "http://10.222.80.190:8000/api";
 
 // -------------------- Helper --------------------
 Future<String> _getToken() async {

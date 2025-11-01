@@ -52,12 +52,12 @@ class _LoginScreenState extends State<LoginScreen> {
       final response = await API.auth.login(email, password);
       final statusCode = response['status'] ?? 200;
 
-      if (statusCode == 422 || statusCode == 401 || statusCode == 404) {
+      if (statusCode == 422 || statusCode == 404) {
         _showErrorDialog("Email atau password salah!");
         return;
       }
 
-      if (statusCode == 500) {
+      if (statusCode ==  401) {
         _showErrorDialog("Terjadi kesalahan pada server.");
         return;
       }
